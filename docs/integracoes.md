@@ -1,6 +1,6 @@
 # Integrações
 
-O Curso On funciona só com o Supabase. Todo o resto é opcional. No painel, abra **Integrações** (no início ou em **Configurar**), escolha uma, cole as chaves e aperte **Testar conexão**.
+O Curso On precisa do Supabase e, para vender, da Stripe. Todo o resto é opcional. No painel, abra **Integrações** (no início ou em **Configurar**), escolha uma, cole as chaves e aperte **Testar conexão**.
 
 | Integração | Para quê | Chaves (`.env.local`) | Teste de conexão |
 |---|---|---|---|
@@ -34,16 +34,16 @@ Para colocar o site no ar (Vercel, por exemplo), copie as mesmas variáveis para
 | Supabase | Em uso. |
 | YouTube / Vimeo | Em uso (editor da aula, embed `youtube-nocookie.com`). |
 | Masterbase | Em uso pelo painel. |
-| Stripe | Em uso: preço por curso, checkout, webhook, reembolso e vendas no estúdio (abaixo). |
+| Stripe | Obrigatória para publicar: preço por curso, checkout, webhook, reembolso e vendas no estúdio (abaixo). |
 | OpenAI / Anthropic | Em uso na pré-correção de redações (o botão só aparece com a chave). |
 | Resend, R2/S3, Analytics | Chaves e teste prontos; o site ainda não lê essas variáveis. |
 
 ## Vender cursos com a Stripe
 
-Criar e publicar continua grátis. A venda é por curso e só funciona com as três chaves (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SECRET_KEY`); sem elas, curso com preço fica com a compra pausada e nada é cobrado.
+Todo curso publicado tem preço, e a venda só funciona com as três chaves (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SECRET_KEY`). Sem elas, o Estúdio e o painel não deixam publicar: o curso fica em rascunho até a Stripe estar ligada.
 
-1. **Ligue a integração** no painel: **Integrações → Stripe**. No Supabase local a `SUPABASE_SECRET_KEY` já vem preenchida pelo **Configurar**.
-2. **Ponha o preço** em **Estúdio → curso → Configurações → Preço** (`0` = grátis).
+1. **Ligue a integração** no painel: **Configurar → Ligar a Stripe** (ou **Integrações → Stripe**). No Supabase local a `SUPABASE_SECRET_KEY` já vem preenchida pelo **Configurar**.
+2. **Ponha o preço** em **Estúdio → curso → Configurações → Preço**, ou com a tecla `$` no painel. O mínimo é R$ 5,00 (abaixo disso a taxa da Stripe come a venda).
 3. **Webhook.** No computador: `stripe listen --forward-to localhost:3000/api/webhooks/stripe` (a Stripe CLI mostra o `whsec_…`). Em produção: **Developers → Webhooks → Add endpoint** em `https://SEU-SITE/api/webhooks/stripe` com os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` e `charge.refunded`.
 4. **Pix:** ative em **Settings → Payment methods** na Stripe.
 
@@ -51,5 +51,5 @@ Como funciona por dentro:
 
 - O botão **Comprar** abre o Stripe Checkout com o preço lido do banco (nunca do formulário). A confirmação em `/checkout/sucesso` só mostra o status; quem libera o acesso é o webhook.
 - O webhook confere a assinatura, grava em `payments` e cria a matrícula `stripe`. Eventos repetidos não duplicam nada. `charge.refunded` marca o pagamento como reembolsado e tira a matrícula que veio dele.
-- No banco (`20261124000000_venda_de_cursos.sql`): `enroll_free` e a matrícula direta pela API só valem para curso com `price_cents = 0`; o envio de redação não matricula de graça em curso pago; `payments` não aceita escrita do cliente. Tudo coberto por `supabase/tests/vendas.test.mjs`.
+- No banco (`20261125000000_criadores_vendem.sql`): publicar exige `price_cents >= 500`; não existe matrícula grátis nem matrícula direta pela API; o dono do curso libera acesso à mão com `grant_access` (origem `manual`); enviar redação exige matrícula; `payments` não aceita escrita do cliente. Tudo coberto por `supabase/tests/vendas.test.mjs` e `rls.test.mjs`.
 - Para testar sem cartão: `node --env-file=.env.local scripts/webhook-test.mjs <id-do-curso> <id-do-aluno>` manda um evento assinado igual ao da Stripe.

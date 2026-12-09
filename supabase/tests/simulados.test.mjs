@@ -54,7 +54,7 @@ const user = async (name) => {
 };
 let slugN = 0;
 async function course(owner, subject, level = 1, status = "published") {
-  const c = await db.query(`insert into public.courses (owner_id, slug, title, subject, level, status) values ($1, $2, $3, $4, $5, $6) returning id`, [
+  const c = await db.query(`insert into public.courses (owner_id, slug, title, subject, level, status, price_cents) values ($1, $2, $3, $4, $5, $6, 4990) returning id`, [
     owner,
     `s-${++slugN}-abc`,
     `Curso ${subject}`,
@@ -73,7 +73,7 @@ async function question(courseId, xp = 5) {
   await db.query(`insert into public.question_answers (question_id, course_id, correct_option_id) values ($1,$2,$3)`, [qid, courseId, right]);
   return { qid, right, wrong };
 }
-const enroll = (uid, courseId) => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free')`, [uid, courseId]);
+const enroll = (uid, courseId) => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1,$2,'manual')`, [uid, courseId]);
 const xpOf = async (uid) => (await db.query(`select xp from public.profiles where id = $1`, [uid])).rows[0].xp;
 
 const PROF = await user("Prof");

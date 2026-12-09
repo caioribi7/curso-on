@@ -127,8 +127,8 @@ export default async function CatalogPage({ searchParams }: PageProps<"/cursos">
         <div className="flex flex-col items-center gap-4 rounded-card border-2 border-dashed border-line-strong bg-surface px-6 py-12 text-center">
           <CourseIllustration icon="bulb" size={80} />
           <p className="max-w-md text-muted">
-            Ainda não há cursos publicados. Rode <code className="rounded bg-canvas px-1.5 py-0.5">curso-on</code> e escolha
-            “Importar cursos ENEM”, ou crie um no Estúdio.
+            Ainda não há cursos à venda por aqui. A escola é sua? Rode <code className="rounded bg-canvas px-1.5 py-0.5">curso-on</code>,
+            abra os “Modelos ENEM” (ou crie um no Estúdio), ponha o preço e publique.
           </p>
         </div>
       ) : null}

@@ -4,7 +4,7 @@ import { ChevronRight, PencilIcon } from "@/components/icons/flat-icons";
 import { SwapTransition } from "@/components/motion/page-transition";
 import { Segmented } from "@/components/motion/segmented";
 import { StatusChip } from "@/components/redacao/essay-ui";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { formatDate, getCorrectionQueue, getOwnedCourseOptions, getOwnedThemes, type Essay } from "@/lib/redacao";
 import { courseThemeVars } from "@/lib/utils";
 import { deleteTheme, toggleTheme } from "./actions";
@@ -36,7 +36,7 @@ function EssayRow({ e }: { e: Essay }) {
 }
 
 export default async function StudioRedacaoPage({ searchParams }: PageProps<"/studio/redacao">) {
-  await requireUser("/studio/redacao");
+  await requireStaff("/studio/redacao");
   const sp = await searchParams;
   const tab = sp.aba === "temas" ? "temas" : sp.aba === "corrigidas" ? "corrigidas" : "fila";
 

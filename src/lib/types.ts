@@ -37,7 +37,11 @@ export type Profile = {
   xp: number;
   streak_days: number;
   last_study_date: string | null;
+  /** aluno (default), professor or dono (the installation's first account). */
+  role: Role;
 };
+
+export type Role = "aluno" | "professor" | "dono";
 
 export type Course = {
   id: string;
@@ -51,7 +55,7 @@ export type Course = {
   subject: string | null;
   level: number | null;
   status: CourseStatus;
-  /** 0 = free (the default). Selling only works when the Stripe integration is on. */
+  /** Price in cents. 0 only while a draft; publishing requires at least 500 (R$ 5,00) and Stripe on. */
   price_cents: number;
   currency: string;
   created_at: string;

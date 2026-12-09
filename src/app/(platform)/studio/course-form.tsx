@@ -117,15 +117,16 @@ export function CourseForm({ course, salesEnabled = false }: { course?: Course; 
             error={err("price")}
             hint={
               salesEnabled
-                ? "0 = grátis. Com preço, o aluno paga pela Stripe (cartão ou Pix) e o acesso libera sozinho."
-                : "0 = grátis. Para vender, ligue a Stripe no painel curso-on (Integrações). Até lá, curso com preço fica com a compra pausada."
+                ? "A partir de R$ 5,00. O aluno paga pela Stripe (cartão ou Pix) e o acesso libera sozinho. As aulas de prévia ficam abertas para quem visita."
+                : "A partir de R$ 5,00. Para publicar, ligue a Stripe no painel curso-on (Configurar → Stripe)."
             }
           >
             <Input
               id="price"
               name="price"
               inputMode="decimal"
-              defaultValue={course ? (course.price_cents / 100).toFixed(2).replace(".", ",") : "0"}
+              defaultValue={course?.price_cents ? (course.price_cents / 100).toFixed(2).replace(".", ",") : ""}
+              placeholder="49,90"
               aria-invalid={Boolean(err("price"))}
               className="max-w-48"
             />

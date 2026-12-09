@@ -57,7 +57,7 @@ const check = async (label, uid, slug, expected = true) =>
 let slugN = 0;
 async function course(owner, { subject = null, level = null, status = "published", lessons = 1 } = {}) {
   const c = await db.query(
-    `insert into public.courses (owner_id, slug, title, subject, level, status) values ($1, $2, 'Curso teste', $3, $4, $5) returning id`,
+    `insert into public.courses (owner_id, slug, title, subject, level, status, price_cents) values ($1, $2, 'Curso teste', $3, $4, $5, 4990) returning id`,
     [owner, `t-${++slugN}-abc`, subject, level, status],
   );
   const id = c.rows[0].id;
@@ -78,7 +78,7 @@ async function question(courseId) {
   await db.query(`insert into public.question_answers (question_id, course_id, correct_option_id) values ($1,$2,$3)`, [qid, courseId, right]);
   return { qid, right, wrong };
 }
-const enroll = (uid, courseId) => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free') on conflict do nothing`, [uid, courseId]);
+const enroll = (uid, courseId) => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1,$2,'manual') on conflict do nothing`, [uid, courseId]);
 const done = (uid, c, lessonId, at = null) =>
   db.query(`insert into public.lesson_progress (user_id, lesson_id, course_id, completed_at) values ($1,$2,$3, coalesce($4::timestamptz, now()))`, [uid, lessonId, c.id, at]);
 
@@ -153,7 +153,7 @@ const VIAJANTE = await user("Viajante");
 const cursos = [];
 for (let i = 0; i < 5; i++) cursos.push(await course(PROF));
 for (const [i, c] of cursos.entries()) {
-  await as(VIAJANTE, `select public.enroll_free($1)`, [c.id]);
+  await enroll(VIAJANTE, c.id);
   if (i === 3) await check("4 cursos não dá Explorador", VIAJANTE, "explorador", false);
 }
 await check("Explorador com 5 cursos", VIAJANTE, "explorador");
@@ -161,7 +161,7 @@ await check("Explorador com 5 cursos", VIAJANTE, "explorador");
 // Persistente (pelas RPCs reais)
 const TEIMOSO = await user("Teimoso");
 const pq = await question(base.id);
-await as(TEIMOSO, `select public.enroll_free($1)`, [base.id]);
+await enroll(TEIMOSO, base.id);
 await as(TEIMOSO, `select * from public.answer_question($1,$2)`, [pq.qid, pq.right]);
 await check("acertar de primeira não dá Persistente", TEIMOSO, "persistente", false);
 const pq2 = await question(base.id);

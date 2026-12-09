@@ -3,14 +3,14 @@ import Link from "next/link";
 import { PencilIcon } from "@/components/icons/flat-icons";
 import { CourseBadge } from "@/components/icons/subject-icon";
 import { ButtonLink } from "@/components/ui/button";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { getOwnedCourses } from "@/lib/queries";
 import { courseThemeVars } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Estúdio" };
 
 export default async function StudioPage() {
-  await requireUser("/studio");
+  await requireStaff("/studio");
   const rows = await getOwnedCourses();
   const totalStudents = rows.reduce((s, r) => s + r.students, 0);
   const published = rows.filter((r) => r.course.status === "published").length;
@@ -21,7 +21,7 @@ export default async function StudioPage() {
         <div className="flex flex-col gap-2">
           <p className="font-display text-sm font-extrabold uppercase tracking-wide text-brand">Estúdio do criador</p>
           <h1 className="text-[40px] font-black leading-tight tracking-[-0.03em]">Seus cursos</h1>
-          <p className="text-muted">Crie, organize em módulos e aulas, monte o banco de questões e publique.</p>
+          <p className="text-muted">Monte módulos, aulas e questões, ponha o preço e publique para vender.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <ButtonLink href="/studio/redacao" size="lg" variant="secondary">
@@ -50,7 +50,7 @@ export default async function StudioPage() {
         <div className="flex flex-col items-center gap-4 rounded-card border-2 border-dashed border-line-strong bg-surface px-6 py-16 text-center">
           <PencilIcon size={96} />
           <h2 className="text-2xl font-black">Seu primeiro curso começa aqui</h2>
-          <p className="max-w-md text-muted">Dê um nome, escolha um ícone e uma cor. Depois é só adicionar módulos, aulas e questões.</p>
+          <p className="max-w-md text-muted">Crie do zero ou importe um dos 26 modelos ENEM pelo painel curso-on. Marque uma ou duas aulas como prévia: elas são a vitrine do curso.</p>
           <ButtonLink href="/studio/cursos/novo">Criar meu primeiro curso</ButtonLink>
         </div>
       ) : (

@@ -29,4 +29,4 @@ Rode `cargo test --manifest-path cli/Cargo.toml`: os testes conferem se o JSON r
 
 ## Integrações
 
-O Curso On integra com outros projetos open source do autor, como o [Masterbase](https://github.com/caioribi7/masterbase). Integrações são sempre opcionais: o Curso On precisa funcionar sozinho.
+O Curso On integra com outros projetos open source do autor, como o [Masterbase](https://github.com/caioribi7/masterbase). Integrações são opcionais (a Stripe é a exceção: sem ela não dá para vender): o Curso On precisa funcionar sozinho. Antes de propor uma funcionalidade, confira o [escopo](docs/escopo.md): a plataforma é para quem cria e vende cursos para o ENEM.

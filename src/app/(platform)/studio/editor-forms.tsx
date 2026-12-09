@@ -7,7 +7,7 @@ import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/fie
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionState, Lesson, LessonContent, Module } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { createQuestion, deleteCourse, setCourseStatus, updateLesson } from "./actions";
+import { createQuestion, deleteCourse, grantAccess, setCourseStatus, updateLesson } from "./actions";
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const EMPTY_DRAFT = { statement: "", options: LETTERS.map(() => ""), explanation: "" };
@@ -129,6 +129,27 @@ export function QuestionForm({ courseId, modules }: { courseId: string; modules:
   );
 }
 
+/** Owner grants a course by e-mail: scholarships, gifts, students of the physical school. */
+export function GrantAccessForm({ courseId }: { courseId: string }) {
+  const [state, action] = useActionState<ActionState, FormData>(grantAccess, {});
+  return (
+    <form action={action} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-card">
+      <input type="hidden" name="courseId" value={courseId} />
+      <h2 className="text-xl font-black">Liberar acesso</h2>
+      <p className="text-sm text-muted">Para bolsa, cortesia ou aluno da sua escola. A pessoa precisa ter conta; o acesso sai sem cobrança.</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-64 flex-1">
+          <Field label="E-mail do aluno" htmlFor="grant-email" error={state.fieldErrors?.email?.[0]}>
+            <Input id="grant-email" name="email" type="email" required autoComplete="off" placeholder="aluno@email.com" />
+          </Field>
+        </div>
+        <SubmitButton className="mt-7" pendingText="Liberando…">Liberar</SubmitButton>
+      </div>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
 export function StatusForm({ courseId, status }: { courseId: string; status: "draft" | "published" }) {
   const [state, action] = useActionState<ActionState, FormData>(setCourseStatus, {});
   const next = status === "published" ? "draft" : "published";
@@ -213,7 +234,7 @@ export function LessonForm({ lesson, content }: { lesson: Lesson; content: Lesso
         </Field>
         <label className="flex items-center gap-3 self-end rounded-inner border border-line bg-surface px-4 py-3.5 text-sm font-semibold">
           <input type="checkbox" name="isPreview" defaultChecked={lesson.is_preview} className="size-5 accent-[var(--course-primary)]" />
-          Aula grátis (prévia)
+          Prévia grátis (abre para qualquer visitante, sem conta)
         </label>
       </div>
       <FormMessage state={state} />

@@ -12,7 +12,7 @@ import type { ActionState } from "@/lib/types";
 const uuid = z.string().uuid();
 
 /**
- * Opens Stripe Checkout for a paid course. The price always comes from the
+ * Opens Stripe Checkout for a course (every published course has a price). The price always comes from the
  * database, never the form; access is granted only by the signed webhook.
  */
 export async function startCheckout(formData: FormData) {
@@ -66,17 +66,6 @@ export async function startCheckout(formData: FormData) {
   }
   if (!url) redirect(`/cursos/${course.slug}?erro=pagamento`);
   redirect(url);
-}
-
-export async function enrollFree(formData: FormData) {
-  const courseId = uuid.parse(formData.get("courseId"));
-  const slug = z.string().regex(/^[a-z0-9-]+$/).parse(formData.get("slug"));
-  await requireUser(`/cursos/${slug}`);
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("enroll_free", { p_course: courseId });
-  if (error) redirect(`/cursos/${slug}?erro=matricula`);
-  revalidatePath("/app");
-  redirect(`/app/cursos/${slug}`);
 }
 
 export async function completeLesson(formData: FormData) {

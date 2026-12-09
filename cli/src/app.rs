@@ -28,6 +28,8 @@ pub enum Screen {
     Courses,
     Course,
     Import,
+    Templates,
+    Team,
     Masterbase,
     Integrations,
     Guide,
@@ -45,6 +47,8 @@ pub enum FormKind {
     Question,
     MasterbaseUrl,
     Integration(integrations::Id),
+    Price(String),
+    AddProfessor,
 }
 
 #[derive(Clone)]
@@ -52,6 +56,7 @@ pub enum Confirm {
     DeleteCourse(String),
     Delete { table: &'static str, id: String },
     Import,
+    Demote { id: String, name: String },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -63,6 +68,8 @@ pub enum Action {
     MyCourses,
     Logout,
     Import,
+    Team,
+    Stripe,
     Integrations,
     Guide,
     Quit,
@@ -136,6 +143,11 @@ pub struct App {
     pub import_log: Vec<String>,
     pub import_total: usize,
     pub import_done: bool,
+    /// Modelos ENEM marcados na tela de modelos (mesma ordem de `content::pack().courses`).
+    pub picked: Vec<bool>,
+    /// Papel da conta logada: aluno, professor ou dono.
+    pub role: Option<String>,
+    pub staff: Vec<Value>,
     pub mb: Masterbase,
     pub test_rx: Option<Receiver<Result<String, String>>>,
     pub scroll: u16,
@@ -162,6 +174,9 @@ impl App {
             import_log: vec![],
             import_total: content::pack().courses.len(),
             import_done: false,
+            picked: vec![false; content::pack().courses.len()],
+            role: None,
+            staff: vec![],
             mb: Masterbase::new(),
             test_rx: None,
             scroll: 0,
@@ -206,15 +221,53 @@ impl App {
                 detail: supa.map_or("ainda não configurado".into(), |u| if u.contains("127.0.0.1") || u.contains("localhost") { format!("local · {u}") } else { format!("nuvem · {u}") }),
             },
             Check {
-                label: "Professor",
-                ok: Some(self.logged_in()),
-                detail: self.api.as_ref().and_then(|a| a.session.as_ref()).map_or("não entrou".into(), |s| s.email.clone()),
+                label: "Stripe",
+                ok: Some(self.sales_ready()),
+                detail: if self.sales_ready() { "ligada: dá para publicar e vender".into() } else { "obrigatória para publicar (Configurar → Stripe)".into() },
+            },
+            Check {
+                label: "Conta",
+                ok: Some(self.is_staff()),
+                detail: self.api.as_ref().and_then(|a| a.session.as_ref()).map_or("não entrou".into(), |s| {
+                    let role = match self.role.as_deref() {
+                        Some("dono") => "dono da escola",
+                        Some("professor") => "professor",
+                        Some(_) => "aluno: peça ao dono para virar professor",
+                        None => "",
+                    };
+                    if role.is_empty() { s.email.clone() } else { format!("{} · {role}", s.email) }
+                }),
             },
         ];
     }
 
     pub fn logged_in(&self) -> bool {
         self.api.as_ref().is_some_and(|a| a.session.is_some())
+    }
+
+    /// Professor ou dono: quem monta e vende cursos.
+    pub fn is_staff(&self) -> bool {
+        self.logged_in() && matches!(self.role.as_deref(), Some("professor" | "dono"))
+    }
+
+    pub fn is_owner(&self) -> bool {
+        self.logged_in() && self.role.as_deref() == Some("dono")
+    }
+
+    /// As três chaves que o site usa para vender (as mesmas de `isSalesEnabled`).
+    pub fn sales_ready(&self) -> bool {
+        self.has_key("STRIPE_SECRET_KEY")
+            && self.has_key("STRIPE_WEBHOOK_SECRET")
+            && (self.has_key("SUPABASE_SECRET_KEY") || self.has_key("SUPABASE_SERVICE_ROLE_KEY"))
+    }
+
+    pub fn picked_count(&self) -> usize {
+        self.picked.iter().filter(|p| **p).count()
+    }
+
+    fn load_role(&mut self) {
+        self.role = self.api.as_ref().and_then(|a| a.role().ok());
+        self.refresh_checks();
     }
 
     pub fn items(&mut self) -> Vec<Item> {
@@ -224,13 +277,18 @@ impl App {
                     item(Action::Setup, "Configurar o Curso On", "Primeira vez? Comece aqui. O assistente prepara o banco (Supabase), as chaves e as dependências."),
                     item(Action::Platform, "Abrir a plataforma", "Liga o site no seu computador e abre o navegador em localhost:3000. Ctrl+C volta para o painel."),
                 ];
-                if self.logged_in() {
-                    v.push(item(Action::MyCourses, "Meus cursos", "Crie cursos, módulos, aulas e questões. Publique quando estiver pronto."));
-                    v.push(item(Action::Import, "Importar cursos ENEM", "Cria 26 cursos prontos (13 matérias × níveis 1 e 2) na sua conta, com aulas e questões. Pode editar tudo depois."));
-                    v.push(item(Action::Logout, "Sair da conta", "Encerra a sessão de professor neste painel."));
+                if self.is_staff() {
+                    v.push(item(Action::MyCourses, "Meus cursos", "Monte módulos, aulas e questões, ponha o preço e publique para vender."));
+                    v.push(item(Action::Import, "Modelos ENEM", "Escolha entre 26 cursos prontos (13 matérias × níveis 1 e 2). Entram como rascunho seu: revise, ponha preço e publique."));
+                    if self.is_owner() {
+                        v.push(item(Action::Team, "Equipe", "Professores que montam cursos e corrigem redações com você. Promova uma conta pelo e-mail."));
+                    }
+                    v.push(item(Action::Logout, "Sair da conta", "Encerra a sessão neste painel."));
+                } else if self.logged_in() {
+                    v.push(item(Action::Logout, "Sair da conta", "Esta conta é de aluno. Peça ao dono da escola para promover você a professor em Equipe."));
                 } else {
-                    v.push(item(Action::Login, "Entrar como professor", "Use o e-mail e a senha da sua conta no Curso On."));
-                    v.push(item(Action::Signup, "Criar conta de professor", "Não tem conta? Crie em 10 segundos. Qualquer conta pode criar cursos."));
+                    v.push(item(Action::Login, "Entrar", "Use o e-mail e a senha da conta de dono ou de professor."));
+                    v.push(item(Action::Signup, "Criar a conta do dono", "Primeira vez? A primeira conta criada na escola vira a dona. As outras nascem como aluno."));
                 }
                 v.push(item(Action::Integrations, "Integrações", "Supabase, Masterbase, Stripe, e-mail, arquivos, vídeo, analytics e IA. Cole as chaves com segurança e teste a conexão."));
                 v.push(item(Action::Guide, "Guia para iniciantes", "Passo a passo do zero: contas, configuração e seu primeiro curso."));
@@ -247,7 +305,8 @@ impl App {
                     item(Action::CloudSupabase, "Supabase na nuvem (grátis)", "Para colocar no ar. Mostra como criar a conta em supabase.com e onde copiar as chaves."),
                     item(Action::PushMigrations, "Criar as tabelas na nuvem", "Depois de configurar a nuvem: envia as tabelas e regras de segurança para o seu projeto Supabase."),
                     item(Action::NpmInstall, "Instalar dependências do site", "Roda `npm install`. Necessário uma vez, ou depois de atualizar o projeto."),
-                    item(Action::Integrations, "Integrações (opcional)", "Stripe, e-mail, arquivos, analytics, IA e Masterbase. Cada uma com passo a passo e “Testar conexão”."),
+                    item(Action::Stripe, "Ligar a Stripe (obrigatório para vender)", "Sem a Stripe, nenhum curso pode ser publicado: ninguém conseguiria comprar. O dinheiro cai 100% na sua conta."),
+                    item(Action::Integrations, "Outras integrações (opcional)", "E-mail, arquivos, vídeo, analytics, IA e Masterbase. Cada uma com passo a passo e “Testar conexão”."),
                     item(Action::Back, "Voltar", ""),
                 ]);
                 v
@@ -345,6 +404,8 @@ impl App {
             Screen::Courses => self.courses.len(),
             Screen::Course => self.rows.len(),
             Screen::Integrations => integrations::ALL.len(),
+            Screen::Templates => self.picked.len(),
+            Screen::Team => self.staff.len(),
             Screen::Import | Screen::Guide => 0,
             _ => self.items().len(),
         };
@@ -353,6 +414,8 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') if len > 0 => self.selected = (self.selected + 1) % len,
             KeyCode::Up | KeyCode::PageUp if self.screen == Screen::Guide => self.scroll = self.scroll.saturating_sub(if key.code == KeyCode::Up { 1 } else { 10 }),
             KeyCode::Down | KeyCode::PageDown if self.screen == Screen::Guide => self.scroll += if key.code == KeyCode::Down { 1 } else { 10 },
+            // No editor do curso, q cria questão; nas outras telas, volta.
+            KeyCode::Char('q') if self.screen == Screen::Course => self.shortcut('q'),
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Backspace => self.back(),
             KeyCode::Enter => self.enter(),
             KeyCode::Char(c) => self.shortcut(c),
@@ -385,12 +448,78 @@ impl App {
             Screen::Integrations => self.integration_form(self.selected),
             Screen::Course => self.edit_row(),
             Screen::Import if self.import_done => self.go(Screen::Home),
+            Screen::Templates => self.ask_import(),
             _ => {}
         }
     }
 
+    fn ask_import(&mut self) {
+        let n = self.picked_count();
+        if n == 0 {
+            return self.err("Marque pelo menos um modelo com a barra de espaço (ou a para todos).");
+        }
+        let what = if n == 1 { "1 modelo".to_owned() } else { format!("{n} modelos") };
+        self.confirm = Some((format!("Importar {what} como rascunho seu? Modelos que já existem são pulados."), Confirm::Import));
+    }
+
+    pub fn load_staff(&mut self) {
+        let Some(api) = &self.api else { return };
+        match api.rpc("list_staff", json!({})) {
+            Ok(Value::Array(rows)) => {
+                self.staff = rows;
+                self.selected = self.selected.min(self.staff.len().saturating_sub(1));
+            }
+            Ok(_) => self.staff.clear(),
+            Err(e) => self.err(e.to_string()),
+        }
+    }
+
+    fn price_form(&mut self) {
+        let target = match self.screen {
+            Screen::Courses => self.courses.get(self.selected).cloned(),
+            _ => self.course.clone(),
+        };
+        let Some(c) = target else { return };
+        let cents = c["price_cents"].as_i64().unwrap_or(0);
+        let current = if cents > 0 { format!("{},{:02}", cents / 100, cents % 100) } else { String::new() };
+        self.form = Some((
+            FormKind::Price(c["id"].as_str().unwrap_or("").to_owned()),
+            Form::new(&format!("Preço de “{}”", c["title"].as_str().unwrap_or("")), vec![Field::new("price", "Preço (R$)", Kind::Text).value(current).hint("ex.: 49,90 · mínimo 5,00")])
+                .help(&["O aluno paga pela Stripe (cartão ou Pix) e o acesso libera sozinho.", "As aulas marcadas como prévia ficam abertas para quem visita a página do curso."]),
+        ));
+    }
+
     fn shortcut(&mut self, c: char) {
         match (self.screen, c) {
+            (Screen::Templates, ' ') => {
+                if let Some(p) = self.picked.get_mut(self.selected) {
+                    *p = !*p;
+                }
+            }
+            (Screen::Templates, 'a') => {
+                let all = self.picked.iter().all(|p| *p);
+                self.picked.iter_mut().for_each(|p| *p = !all);
+            }
+            (Screen::Templates, 'i') => self.ask_import(),
+            (Screen::Team, 'n') => {
+                self.form = Some((
+                    FormKind::AddProfessor,
+                    Form::new("Adicionar professor", vec![Field::new("email", "E-mail da conta", Kind::Text).hint("a pessoa cria a conta no site antes")])
+                        .help(&["Professor monta cursos no Estúdio, vende e corrige redações.", "Ele não vê os cursos nem as vendas dos outros professores."]),
+                ))
+            }
+            (Screen::Team, 'x') => {
+                if let Some(m) = self.staff.get(self.selected) {
+                    if m["role"] == "dono" {
+                        return self.err("O dono não sai da equipe.");
+                    }
+                    let name = m["full_name"].as_str().filter(|n| !n.is_empty()).or(m["email"].as_str()).unwrap_or("").to_owned();
+                    let msg = format!("Tirar {name} da equipe? A conta volta a ser de aluno; os cursos dele continuam no ar.");
+                    self.confirm = Some((msg, Confirm::Demote { id: m["id"].as_str().unwrap_or("").into(), name }));
+                }
+            }
+            (Screen::Team, 'r') => self.load_staff(),
+            (Screen::Courses | Screen::Course, '$') => self.price_form(),
             (Screen::Courses, 'n') => self.new_course_form(),
             (Screen::Courses, 'p') => self.toggle_publish(),
             (Screen::Courses, 'x') => {
@@ -480,20 +609,24 @@ impl App {
                 self.form = Some((
                     FormKind::Signup,
                     Form::new(
-                        "Criar conta de professor",
+                        "Criar a conta do dono",
                         vec![
                             Field::new("name", "Seu nome", Kind::Text),
                             Field::new("email", "E-mail", Kind::Text),
                             Field::new("password", "Senha", Kind::Secret).hint("mínimo de 8 caracteres"),
                         ],
                     )
-                    .help(&["A conta é criada no Supabase configurado.", "Ela serve para entrar no site e neste painel."]),
+                    .help(&[
+                        "A primeira conta da escola vira a dona: monta cursos, vende e chama professores.",
+                        "Ela serve para entrar no site e neste painel. As contas seguintes nascem como aluno.",
+                    ]),
                 ))
             }
             Action::Logout => {
                 if let Some(api) = &mut self.api {
                     api.session = None;
                 }
+                self.role = None;
                 self.selected = 0;
                 self.refresh_checks();
                 self.ok("Você saiu da conta.");
@@ -502,11 +635,15 @@ impl App {
                 self.go(Screen::Courses);
                 self.load_courses();
             }
-            Action::Import => {
-                self.confirm = Some((
-                    format!("Criar {} cursos ENEM na sua conta? Cursos que já existem são pulados.", self.import_total),
-                    Confirm::Import,
-                ))
+            Action::Import => self.go(Screen::Templates),
+            Action::Team => {
+                self.go(Screen::Team);
+                self.load_staff();
+            }
+            Action::Stripe => {
+                if let Some(i) = integrations::ALL.iter().position(|x| x.id == integrations::Id::Stripe) {
+                    self.integration_form(i);
+                }
             }
             Action::Integrations => self.go(Screen::Integrations),
             Action::Guide => self.go(Screen::Guide),
@@ -634,12 +771,24 @@ impl App {
         let Some(api) = self.api.clone() else { return };
         let res = match action {
             Confirm::Import => {
+                let picked: Vec<usize> = self.picked.iter().enumerate().filter_map(|(i, p)| p.then_some(i)).collect();
+                self.import_total = picked.len();
                 let (tx, rx) = std::sync::mpsc::channel();
-                std::thread::spawn(move || import::run(api, tx));
+                std::thread::spawn(move || import::run(api, picked, tx));
                 self.import_rx = Some(rx);
                 self.import_log.clear();
                 self.import_done = false;
                 self.go(Screen::Import);
+                return;
+            }
+            Confirm::Demote { id, name } => {
+                match api.rpc("set_member_role", json!({ "p_user": id, "p_role": "aluno" })) {
+                    Ok(_) => {
+                        self.load_staff();
+                        self.ok(format!("{name} voltou a ser aluno."));
+                    }
+                    Err(e) => self.err(e.to_string()),
+                }
                 return;
             }
             Confirm::DeleteCourse(id) => api.delete("courses", &format!("id=eq.{id}")).map(|_| {
@@ -660,7 +809,7 @@ impl App {
     pub fn load_courses(&mut self) {
         let Some(api) = &self.api else { return };
         let Ok(uid) = api.user_id() else { return };
-        match api.select(&format!("courses?select=id,slug,title,subject,level,status&owner_id=eq.{uid}&order=subject.asc.nullslast,level,title")) {
+        match api.select(&format!("courses?select=id,slug,title,subject,level,status,price_cents&owner_id=eq.{uid}&order=subject.asc.nullslast,level,title")) {
             Ok(rows) => {
                 self.courses = rows;
                 self.selected = self.selected.min(self.courses.len().saturating_sub(1));
@@ -681,7 +830,7 @@ impl App {
         let (Some(api), Some(course)) = (&self.api, &self.course) else { return };
         let id = course["id"].as_str().unwrap_or("").to_owned();
         let res = (|| -> anyhow::Result<Vec<Row>> {
-            let fresh = api.select(&format!("courses?select=id,slug,title,subject,level,status&id=eq.{id}"))?;
+            let fresh = api.select(&format!("courses?select=id,slug,title,subject,level,status,price_cents&id=eq.{id}"))?;
             let modules = api.select(&format!("modules?select=id,title,icon&course_id=eq.{id}&order=position"))?;
             let lessons = api.select(&format!("lessons?select=id,module_id,title,duration_minutes,xp_reward&course_id=eq.{id}&order=position"))?;
             let questions = api.select(&format!("questions?select=id,statement,difficulty&course_id=eq.{id}&order=created_at"))?;
@@ -736,12 +885,18 @@ impl App {
             Screen::Courses => self.courses.get(self.selected).cloned(),
             _ => self.course.clone(),
         };
+        let publish = target.as_ref().is_some_and(|c| c["status"] != "published");
+        if publish && target.as_ref().and_then(|c| c["price_cents"].as_i64()).unwrap_or(0) < 500 {
+            return self.err("Ponha o preço antes de publicar (tecla $, mínimo R$ 5,00).");
+        }
+        if publish && !self.sales_ready() {
+            return self.err("Ligue a Stripe antes de publicar: Configurar → “Ligar a Stripe”. Sem ela, ninguém consegue comprar.");
+        }
         let (Some(api), Some(c)) = (&self.api, target) else { return };
-        let publish = c["status"] != "published";
         let res = api.update("courses", &format!("id=eq.{}", c["id"].as_str().unwrap_or("")), json!({ "status": if publish { "published" } else { "draft" } }));
         match res {
             Ok(()) => {
-                self.ok(if publish { "Publicado! Os alunos já podem ver o curso." } else { "Voltou para rascunho." });
+                self.ok(if publish { "Publicado! O curso já está à venda no catálogo." } else { "Voltou para rascunho: saiu do catálogo, quem comprou continua com acesso." });
                 if self.screen == Screen::Courses { self.load_courses() } else { self.load_course() }
             }
             Err(e) => self.err(e.to_string()),
@@ -882,7 +1037,11 @@ impl App {
             FormKind::Login => {
                 let (email, pw) = (required("email", "e-mail")?, required("password", "senha")?);
                 self.api.as_mut().ok_or_else(|| anyhow::anyhow!("Configure o Supabase primeiro."))?.login(&email, &pw)?;
-                self.refresh_checks();
+                self.load_role();
+                if !self.is_staff() {
+                    self.selected = 0;
+                    return Ok(format!("Você entrou como {email}, mas esta conta é de aluno. Peça ao dono da escola para promover você em Equipe."));
+                }
                 self.go(Screen::Courses);
                 self.load_courses();
                 Ok(format!("Bem-vindo! Você entrou como {email}."))
@@ -894,10 +1053,14 @@ impl App {
                 }
                 let api = self.api.as_mut().ok_or_else(|| anyhow::anyhow!("Configure o Supabase primeiro."))?;
                 let logged = api.signup(&name, &email, &pw)?;
-                self.refresh_checks();
+                self.load_role();
                 if logged {
                     self.selected = 0;
-                    Ok("Conta criada e você já entrou. Que tal importar os cursos ENEM?".into())
+                    if self.is_owner() {
+                        Ok("Conta do dono criada e você já entrou. Próximo passo: ligar a Stripe e abrir os Modelos ENEM.".into())
+                    } else {
+                        Ok("Conta criada, mas a escola já tem dono: ela nasceu como aluno. Peça ao dono para promover você em Equipe.".into())
+                    }
                 } else {
                     Ok("Conta criada! Confirme o e-mail que o Supabase mandou e depois use “Entrar”.".into())
                 }
@@ -948,6 +1111,33 @@ impl App {
                 self.reload_env();
                 let place = if storage == Storage::Keychain && integ.has_secrets() { "no chaveiro do sistema" } else { "no .env.local" };
                 Ok(format!("{} salvo {place}. Reinicie a plataforma para o site usar as chaves novas.", integ.name))
+            }
+            FormKind::Price(id) => {
+                let api = self.api.clone().ok_or_else(|| anyhow::anyhow!("sem conexão"))?;
+                let raw = required("price", "preço")?.replace("R$", "").replace(' ', "");
+                let normalized = if raw.contains(',') { raw.replace('.', "").replace(',', ".") } else { raw };
+                let value: f64 = normalized.parse().map_err(|_| anyhow::anyhow!("Preço inválido. Use algo como 49,90."))?;
+                let cents = (value * 100.0).round() as i64;
+                if !(500..=10_000_000).contains(&cents) {
+                    bail!("O preço vai de R$ 5,00 a R$ 100.000,00.");
+                }
+                api.update("courses", &format!("id=eq.{id}"), json!({ "price_cents": cents }))?;
+                if self.screen == Screen::Courses { self.load_courses() } else { self.load_course() }
+                Ok(format!("Preço salvo: R$ {},{:02}. Publique com a tecla p.", cents / 100, cents % 100))
+            }
+            FormKind::AddProfessor => {
+                let api = self.api.clone().ok_or_else(|| anyhow::anyhow!("sem conexão"))?;
+                let email = required("email", "e-mail")?;
+                let found = api.rpc("find_member", json!({ "p_email": email }))?;
+                let Some(member) = found.as_array().and_then(|r| r.first()).cloned() else {
+                    bail!("Não achei conta com esse e-mail. A pessoa precisa criar a conta no site primeiro.");
+                };
+                if member["role"] != "aluno" {
+                    bail!("Essa conta já está na equipe.");
+                }
+                api.rpc("set_member_role", json!({ "p_user": member["id"], "p_role": "professor" }))?;
+                self.load_staff();
+                Ok(format!("{email} agora é professor. Já pode montar cursos no Estúdio."))
             }
             FormKind::NewCourse => {
                 let api = self.api.clone().ok_or_else(|| anyhow::anyhow!("Configure o Supabase primeiro."))?;

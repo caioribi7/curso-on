@@ -34,12 +34,25 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, avatar_url, xp, streak_days, last_study_date")
+    .select("id, full_name, avatar_url, xp, streak_days, last_study_date, role")
     .eq("id", user.id)
     .single();
   if (error) console.error("[getProfile]", error.message, error.code);
   return (data as Profile | null) ?? null;
 });
+
+/** Professors and the owner build courses; students only study. */
+export function isStaff(profile: Pick<Profile, "role"> | null) {
+  return profile?.role === "professor" || profile?.role === "dono";
+}
+
+/** Studio gate: students are sent back to their area. */
+export async function requireStaff(next = "/studio") {
+  const user = await requireUser(next);
+  const profile = await getProfile();
+  if (!isStaff(profile)) redirect("/app?aviso=equipe");
+  return { user, profile: profile as Profile };
+}
 
 /** Streak shown to the user: resets visually if they skipped a day. */
 export function effectiveStreak(profile: Pick<Profile, "streak_days" | "last_study_date">) {

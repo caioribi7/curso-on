@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 
-// Venda de cursos: curso pago não abre de graça por nenhum caminho do cliente.
+// Venda de cursos: todo curso publicado tem preço e nenhum abre de graça pelo cliente.
 const dir = new URL("../migrations/", import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().map((f) => new URL(f, dir));
 const migration = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/create extension if not exists pgcrypto;/i, "");
@@ -61,19 +61,17 @@ const novo = async (slug, preco) => {
   await as(PROF, `update public.courses set status='published' where id=$1`, [r.rows[0].id]);
   return r.rows[0].id;
 };
-const GRATIS = await novo("gratis-aaaa1", 0);
+await expectError("publicar curso grátis", () => novo("gratis-aaaa1", 0));
+await expectError("publicar abaixo de R$ 5,00", () => novo("barato-aaaa3", 499));
 const PAGO = await novo("pago-aaaa2", 4990);
-ok("professor publica um curso grátis e um pago (R$ 49,90)");
+ok("professor publica um curso de R$ 49,90");
 
-const def = await db.query(`select price_cents, currency from public.courses where id=$1`, [GRATIS]);
-def.rows[0].price_cents === 0 && def.rows[0].currency === "brl" ? ok("todo curso nasce grátis, em reais") : fail("padrão de preço");
+const def = await as(PROF, `insert into public.courses (owner_id, slug, title) values ($1, 'rascunho-aaaa4', 'Rascunho') returning price_cents, currency, status`, [PROF]);
+def.rows[0].price_cents === 0 && def.rows[0].currency === "brl" && def.rows[0].status === "draft" ? ok("rascunho nasce sem preço, em reais") : fail("padrão de preço");
+await expectError("zerar o preço de um curso publicado", () => as(PROF, `update public.courses set price_cents=0 where id=$1`, [PAGO]));
 
-await as(ALUNA, `select public.enroll_free($1)`, [GRATIS]);
-ok("aluna se matricula grátis no curso grátis");
-
-await expectError("enroll_free no curso pago", () => as(ALUNA, `select public.enroll_free($1)`, [PAGO]));
-await expectError("insert direto em enrollments no curso pago", () =>
-  as(ALUNA, `insert into public.enrollments (user_id, course_id, source) values ($1, $2, 'free')`, [ALUNA, PAGO]),
+await expectError("aluna se dá matrícula 'manual'", () =>
+  as(ALUNA, `insert into public.enrollments (user_id, course_id, source) values ($1, $2, 'manual')`, [ALUNA, PAGO]),
 );
 await expectError("aluna se dá matrícula 'stripe'", () =>
   as(ALUNA, `insert into public.enrollments (user_id, course_id, source) values ($1, $2, 'stripe')`, [ALUNA, PAGO]),
@@ -104,6 +102,8 @@ await asService(`insert into public.payments (user_id, course_id, stripe_checkou
 await asService(`insert into public.enrollments (user_id, course_id, source) values ($1, $2, 'stripe') on conflict do nothing`, [ALUNA, PAGO]);
 ok("webhook grava pagamento e matrícula 'stripe'");
 
+const antes = await as(ALUNA, `select public.is_enrolled($1) dentro`, [PAGO]);
+antes.rows[0].dentro === true ? ok("comprou, está matriculada") : fail("matrícula depois da compra");
 const idValido = await as(ALUNA, `select public.submit_essay($1, 'Minha', 'Texto da redação', null, null) id`, [TEMA]);
 idValido.rows[0].id ? ok("depois da compra, a aluna envia a redação") : fail("redação após compra");
 
@@ -113,6 +113,12 @@ const vendas = await as(PROF, `select count(*)::int n from public.payments where
 vendas.rows[0].n === 1 ? ok("professor vê a venda do curso dele") : fail("venda para o professor");
 const alheio = await as(OUTRO, `select count(*)::int n from public.payments`);
 alheio.rows[0].n === 0 ? ok("outra pessoa não vê pagamentos") : fail("pagamentos vazaram");
+
+// Reembolso (webhook): a matrícula sai, o pagamento fica como 'refunded'.
+await asService(`update public.payments set status='refunded' where stripe_checkout_session_id='cs_test_1'`);
+await asService(`delete from public.enrollments where user_id=$1 and course_id=$2 and source='stripe'`, [ALUNA, PAGO]);
+const depois = await as(ALUNA, `select public.is_enrolled($1) dentro`, [PAGO]);
+depois.rows[0].dentro === false ? ok("reembolsada, a aluna perde o acesso") : fail("acesso depois do reembolso");
 
 if (process.exitCode) console.log("\nFALHOU");
 else console.log("\nVendas: tudo certo.");

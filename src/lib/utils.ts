@@ -4,9 +4,10 @@ export function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
-/** "Grátis" for 0, otherwise the price in the course's currency (pt-BR formatting). */
+/** Every published course has a price (at least R$ 5,00); pt-BR formatting. */
+export const MIN_PRICE_CENTS = 500;
+
 export function formatPrice(cents: number, currency = "brl") {
-  if (cents <= 0) return "Grátis";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 }
 

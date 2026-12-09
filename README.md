@@ -2,8 +2,8 @@
 
 # Curso On
 
-**A plataforma open source para criar cursos preparatórios para o ENEM.**
-Grátis para criar, publicar e estudar. Se quiser, venda o seu curso, e o dinheiro vai direto para você.
+**A plataforma open source para quem cria e vende cursos preparatórios para o ENEM.**
+Você instala a sua escola, monta os cursos e vende. O aluno paga, e o dinheiro vai direto para você.
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-3B5BFD)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/caioribi7/curso-on?color=1DB27A&label=release)](https://github.com/caioribi7/curso-on/releases/latest)
@@ -13,7 +13,7 @@ Grátis para criar, publicar e estudar. Se quiser, venda o seu curso, e o dinhei
 
 </div>
 
-Aulas curtas separadas por matéria do ENEM, banco de questões com LaTeX, simulados com tempo, correção de redação, XP, ranking e 30 conquistas para colecionar. Você não precisa saber programar: um comando instala o painel **`curso-on`**, feito em Rust, e ele configura tudo pelo terminal, do banco de dados ao seu primeiro curso.
+Seu aluno ganha aulas curtas separadas por matéria do ENEM, banco de questões com LaTeX, simulados com tempo, correção de redação, XP, ranking e 30 conquistas para colecionar. Você não precisa saber programar: um comando instala o painel **`curso-on`**, feito em Rust, e ele configura tudo pelo terminal, do banco de dados ao seu primeiro curso.
 
 ## Instalação em 1 comando
 
@@ -29,21 +29,25 @@ curl -fsSL https://raw.githubusercontent.com/caioribi7/curso-on/main/install.sh 
 irm https://raw.githubusercontent.com/caioribi7/curso-on/main/install.ps1 | iex
 ```
 
-Esse comando faz tudo: baixa o painel da [última Release](https://github.com/caioribi7/curso-on/releases/latest) (conferindo o SHA-256), coloca no PATH, clona o projeto na pasta `./curso-on` e já abre o painel. Aí é seguir o menu: **Configurar → Abrir a plataforma → Criar conta → Importar cursos ENEM**. Para abrir de novo depois, rode `curso-on`. Você só precisa do [Node.js](https://nodejs.org) (LTS) e do [Git](https://git-scm.com); para rodar o banco no seu computador, do [Docker](https://www.docker.com/products/docker-desktop/).
+Esse comando faz tudo: baixa o painel da [última Release](https://github.com/caioribi7/curso-on/releases/latest) (conferindo o SHA-256), coloca no PATH, clona o projeto na pasta `./curso-on` e já abre o painel. Aí é seguir o menu: **Configurar (com a Stripe) → Abrir a plataforma → Criar a conta do dono → Modelos ENEM**. Para abrir de novo depois, rode `curso-on`. Você só precisa do [Node.js](https://nodejs.org) (LTS) e do [Git](https://git-scm.com); para rodar o banco no seu computador, do [Docker](https://www.docker.com/products/docker-desktop/).
 
 <img src="docs/imagens/00-painel-rust.webp" alt="Painel curso-on no terminal, tela de Integrações com a Stripe" width="100%">
 
 Nunca usou nada disso? O [guia para iniciantes](docs/primeiros-passos.md) explica cada passo, inclusive como criar a conta no Supabase. O mesmo guia abre dentro do painel. Prefere compilar? `cargo install --git https://github.com/caioribi7/curso-on curso-on`
 
-## Grátis para criar. Venda se quiser.
+## Você cria, o aluno compra
 
-Criar conta, montar cursos, publicar e estudar não custa nada, e o código é seu (MIT). Quem quiser cobrar liga a **Stripe** no painel (**Integrações → Stripe**) e põe preço no curso em **Estúdio → Configurações → Preço**. O aluno paga com cartão ou Pix, o acesso libera sozinho e o dinheiro cai na sua conta Stripe. O Curso On não fica com nenhuma parte.
+O software é grátis e o código é seu (MIT). Cada criador (professor, cursinho, escola) roda a própria instalação: não é um marketplace, não tem repasse nem taxa da plataforma. Você liga a **Stripe** no painel (**Configurar → Ligar a Stripe**), põe preço no curso e publica. O aluno paga com cartão ou Pix, o acesso libera sozinho e o dinheiro cai 100% na sua conta Stripe.
 
-- **Preço 0 = grátis.** É o padrão de todo curso. Cursos grátis e pagos convivem na mesma plataforma.
-- **Sem a Stripe ligada, ninguém consegue comprar** e nada é cobrado. Curso com preço fica com a compra pausada.
-- **O acesso só nasce do webhook assinado da Stripe.** Nenhum truque no navegador abre um curso pago: o banco recusa (veja `supabase/tests/vendas.test.mjs`).
+- **Todo curso publicado tem preço**, a partir de R$ 5,00. O banco recusa publicar sem preço.
+- **Publicar exige a Stripe ligada.** Sem ela, o curso fica em rascunho: não dá para publicar o que ninguém consegue comprar.
+- **As aulas de prévia são a vitrine.** Abrem para qualquer visitante, sem conta. O resto só depois da compra.
+- **O acesso nasce da compra ou de você.** A matrícula vem do webhook assinado da Stripe, ou você libera à mão (bolsa, cortesia, aluno da escola física) na aba **Alunos**. Nenhum truque no navegador abre um curso: o banco recusa (veja `supabase/tests/vendas.test.mjs`).
 - **Reembolso tira o acesso** que veio da compra; o progresso do aluno continua guardado.
-- O criador vê as vendas e o total recebido na aba **Alunos** do curso.
+- **Só a equipe cria cursos.** A primeira conta da instalação é a do dono; as outras nascem como aluno, e o dono promove professores no painel (**Equipe**).
+- Você vê as vendas e o total recebido na aba **Alunos** do curso.
+
+O escopo completo, com o que está dentro e fora, está em [docs/escopo.md](docs/escopo.md).
 
 ## Por dentro
 
@@ -62,7 +66,7 @@ Criar conta, montar cursos, publicar e estudar não custa nada, e o código é s
   </tr>
   <tr>
     <td><img src="docs/imagens/02-catalogo.webp" alt="Catálogo de cursos"><br><b>Catálogo.</b> As 13 matérias do ENEM por área, cada uma com nível 1 (base) e nível 2 (aprofundamento).</td>
-    <td><img src="docs/imagens/11-estudio.webp" alt="Estúdio do criador"><br><b>Estúdio.</b> Crie cursos, módulos, aulas, questões e simulados, corrija redações e acompanhe alunos e vendas.</td>
+    <td><img src="docs/imagens/11-estudio.webp" alt="Estúdio do criador"><br><b>Estúdio.</b> Monte cursos, módulos, aulas, questões e simulados, ponha o preço, corrija redações e acompanhe alunos e vendas.</td>
   </tr>
 </table>
 
@@ -77,13 +81,14 @@ Criar conta, montar cursos, publicar e estudar não custa nada, e o código é s
 
 | Área | O que tem |
 |---|---|
-| **Cursos por matéria** | As 13 matérias do ENEM em 4 áreas, cada uma em dois níveis. Módulos e aulas com ordem, vídeo, texto, prévia grátis e XP. O painel importa 26 cursos prontos (156 aulas, 55 questões). |
+| **Cursos por matéria** | As 13 matérias do ENEM em 4 áreas, cada uma em dois níveis. Módulos e aulas com ordem, vídeo, texto, aulas de prévia abertas e XP. O painel traz 26 modelos prontos (156 aulas, 55 questões) que entram como rascunho seu. |
 | **Banco de questões** | Múltipla escolha com explicação, dificuldade e XP. Enunciados e alternativas aceitam LaTeX (`$x^2$`, `$$\frac{a}{b}$$`), renderizado com KaTeX. |
 | **Simulados** | Monte um simulado sorteando do banco (área, matéria, quantidade, tempo) ou faça os simulados publicados pelo professor. As respostas ficam salvas e o gabarito aparece na entrega. |
 | **Listas imprimíveis** | Junte questões, reordene e imprima (ou salve em PDF) com cabeçalho de nome, turma e data e gabarito opcional. |
 | **Redação** | O professor abre temas, o aluno envia texto ou foto/PDF, e a correção sai nas 5 competências do ENEM. Pré-correção por IA opcional (OpenAI ou Anthropic); a nota final é sempre do professor. |
 | **Gamificação** | XP, níveis, sequência de dias, meta diária, ranking geral, semanal e da turma, e 30 conquistas com medalhas próprias. |
-| **Venda (opcional)** | Preço por curso, Stripe Checkout (cartão e Pix), liberação automática por webhook, reembolso e painel de vendas. |
+| **Venda** | Preço por curso (mínimo R$ 5,00), Stripe Checkout (cartão e Pix), liberação automática por webhook, acesso liberado à mão, reembolso e painel de vendas. |
+| **Equipe** | Dono e professores na mesma instalação. Cada professor vende os próprios cursos e corrige as redações deles. |
 | **Tema** | Claro e escuro, seguindo o sistema, com botão para trocar. Transições suaves em todo o app (veja [docs/transicoes.md](docs/transicoes.md)). |
 | **Auth** | Cadastro, login, Google OAuth, confirmação por e-mail e recuperação de senha. |
 
@@ -91,14 +96,15 @@ Criar conta, montar cursos, publicar e estudar não custa nada, e o código é s
 
 | Menu | O que faz |
 |---|---|
-| **Configurar** | Baixa o projeto (`git clone`), liga o Supabase local (Docker) ou guia a criação do Supabase na nuvem, cria as tabelas e instala as dependências. Escreve o `.env.local` por você. |
+| **Configurar** | Baixa o projeto (`git clone`), liga o Supabase local (Docker) ou guia a criação do Supabase na nuvem, cria as tabelas, instala as dependências e liga a **Stripe** (obrigatória para vender). Escreve o `.env.local` por você. |
 | **Abrir a plataforma** | Roda o site e abre o navegador em `localhost:3000`. |
-| **Criar conta / Entrar** | Conta de professor no seu Supabase. |
-| **Meus cursos** | Editor completo: curso (matéria + nível), módulos, aulas em Markdown, questões com explicação, publicar e excluir. |
-| **Importar cursos ENEM** | Cria os 26 cursos prontos de [`content/enem.json`](content/enem.json). |
+| **Criar a conta do dono / Entrar** | A primeira conta da instalação vira a dona. Professores entram com a conta que o dono promoveu. |
+| **Meus cursos** | Editor completo: curso (matéria + nível), módulos, aulas em Markdown, questões com explicação, preço (`$`), publicar e excluir. |
+| **Modelos ENEM** | Escolha entre os 26 cursos prontos de [`content/enem.json`](content/enem.json). Entram como rascunho seu, para revisar, pôr preço e publicar. |
+| **Equipe** | Só para o dono: promove uma conta a professor pelo e-mail, ou tira da equipe. |
 | **Integrações** | Supabase, Masterbase, Stripe, Resend, Cloudflare R2/S3, YouTube/Vimeo, Plausible/Google Analytics e OpenAI/Anthropic. Cada uma com passo a passo, campos mascarados, conferência do formato e **Testar conexão**. |
 
-O painel fala com o Supabase só com a chave pública e o login do professor, então passa pelas mesmas regras de segurança (RLS) do site. Os segredos ficam no `.env.local` (fora do git, permissão `600` no Linux/macOS) ou no chaveiro do sistema, você escolhe. Lista de variáveis e detalhes: [docs/integracoes.md](docs/integracoes.md).
+O painel fala com o Supabase só com a chave pública e o login do dono ou professor, então passa pelas mesmas regras de segurança (RLS) do site. Os segredos ficam no `.env.local` (fora do git, permissão `600` no Linux/macOS) ou no chaveiro do sistema, você escolhe. Lista de variáveis e detalhes: [docs/integracoes.md](docs/integracoes.md).
 
 ## Integra com Masterbase
 
@@ -109,7 +115,8 @@ Do mesmo ecossistema, o [alltheani](https://github.com/caioribi7/alltheani) acha
 ## Segurança
 
 - **RLS em todas as tabelas.** Rascunhos só aparecem para o dono. Conteúdo das aulas, gabaritos e pagamentos ficam em tabelas separadas e protegidas.
-- **XP, matrículas e progresso** só mudam por funções `SECURITY DEFINER` (`complete_lesson`, `answer_question`, `enroll_free`…). Matrícula grátis só existe em curso publicado e sem preço; matrícula paga só pelo webhook da Stripe, com a assinatura conferida.
+- **XP, matrículas e progresso** só mudam por funções `SECURITY DEFINER` (`complete_lesson`, `answer_question`, `grant_access`…). A matrícula nasce do webhook da Stripe, com a assinatura conferida, ou do dono do curso liberando à mão. Não existe matrícula grátis.
+- **Papéis no banco:** `aluno`, `professor` e `dono`. Só a equipe cria cursos; só o dono promove contas. O aluno não consegue mudar o próprio papel.
 - **No servidor, a sessão é lida com `getClaims()`** (JWT verificado). Todo Server Action revalida o usuário e checa a posse do recurso. Os redirects pós-login são sanitizados.
 - **Headers:** CSP, HSTS, `X-Frame-Options: DENY`, `nosniff` e `Referrer-Policy` (ver `next.config.ts`).
 - **Testes:** `npm run test:db` roda todas as migrations num Postgres embutido (PGlite, sem Docker) e confere mais de 200 regras de permissão, conquistas, redação, simulados e vendas.

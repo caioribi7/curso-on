@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser } from "@/lib/dal";
+import { requireStaff, requireUser } from "@/lib/dal";
+import { isSalesEnabled } from "@/lib/env";
 import { SUBJECT_KEYS } from "@/lib/subjects";
 import { MODULE_ICONS, type ActionState, type CourseIcon } from "@/lib/types";
-import { randomSuffix, slugify } from "@/lib/utils";
+import { formatPrice, MIN_PRICE_CENTS, randomSuffix, slugify } from "@/lib/utils";
 
 // Every action re-checks identity + ownership server-side. RLS enforces the
 // same rules in Postgres, so a forged form can never touch someone else's data.
@@ -19,12 +20,12 @@ async function ownerContext(courseId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("courses")
-    .select("id, status")
+    .select("id, status, price_cents")
     .eq("id", courseId)
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!data) throw new Error("Curso não encontrado ou sem permissão.");
-  return { user, supabase, course: data as { id: string; status: string } };
+  return { user, supabase, course: data as { id: string; status: string; price_cents: number } };
 }
 
 // Legacy illustration kept in `icon` for courses without a subject.
@@ -41,7 +42,7 @@ const FALLBACK_ICON: Record<string, CourseIcon> = {
   espanhol: "globe",
 };
 
-/** "49,90", "R$ 1.299,00" or "49.9" → cents. Empty = 0 (free). Max R$ 100.000. */
+/** "49,90", "R$ 1.299,00" or "49.9" → cents. Empty = 0 (no price yet, draft only). Max R$ 100.000. */
 function parsePrice(raw: FormDataEntryValue | null) {
   const text = String(raw ?? "0").trim().replace(/\s|R\$/g, "");
   const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
@@ -59,7 +60,7 @@ const courseFields = z.object({
 });
 
 export async function createCourse(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const user = await requireUser();
+  const { user } = await requireStaff();
   const parsed = courseFields.safeParse({
     title: formData.get("title"),
     subtitle: formData.get("subtitle") ?? "",
@@ -109,9 +110,14 @@ export async function updateCourse(_prev: ActionState, formData: FormData): Prom
     });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
   const price = parsePrice(formData.get("price"));
-  if (price === null) return { fieldErrors: { price: ["Preço inválido. Use algo como 49,90 (ou 0 para grátis)."] } };
-
-  const { supabase } = await ownerContext(id.data);
+  if (price === null) return { fieldErrors: { price: ["Preço inválido. Use algo como 49,90."] } };
+  const minimum = formatPrice(MIN_PRICE_CENTS);
+  const { supabase, course } = await ownerContext(id.data);
+  // A draft may stay without a price; a published course always has one.
+  if (price > 0 && price < MIN_PRICE_CENTS) return { fieldErrors: { price: [`O preço mínimo é ${minimum}.`] } };
+  if (course.status === "published" && price < MIN_PRICE_CENTS) {
+    return { fieldErrors: { price: [`Curso publicado precisa de preço (mínimo ${minimum}). Para tirar o preço, volte para rascunho.`] } };
+  }
   const { error } = await supabase
     .from("courses")
     .update({
@@ -135,9 +141,15 @@ export async function setCourseStatus(_prev: ActionState, formData: FormData): P
   const id = uuid.safeParse(formData.get("courseId"));
   const status = z.enum(["draft", "published"]).safeParse(formData.get("status"));
   if (!id.success || !status.success) return { error: "Requisição inválida." };
-  const { supabase } = await ownerContext(id.data);
+  const { supabase, course } = await ownerContext(id.data);
 
   if (status.data === "published") {
+    if (course.price_cents < MIN_PRICE_CENTS) {
+      return { error: `Defina o preço do curso (mínimo ${formatPrice(MIN_PRICE_CENTS)}) e salve antes de publicar.` };
+    }
+    if (!isSalesEnabled()) {
+      return { error: "Ligue a Stripe no painel curso-on (Configurar → Stripe) antes de publicar. Sem ela, ninguém consegue comprar." };
+    }
     const { count } = await supabase
       .from("lessons")
       .select("id", { count: "exact", head: true })
@@ -409,5 +421,35 @@ export async function deleteQuestion(formData: FormData) {
   const questionId = uuid.parse(formData.get("questionId"));
   const { supabase } = await ownerContext(courseId);
   await supabase.from("questions").delete().eq("id", questionId).eq("course_id", courseId);
+  revalidatePath(`/studio/cursos/${courseId}`);
+}
+
+// ---------------------------------------------------------------- Students
+
+const email = z.string().trim().toLowerCase().email("Digite um e-mail válido.");
+
+/** Free access granted by the course owner (scholarship, gift, offline student). */
+export async function grantAccess(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const id = uuid.safeParse(formData.get("courseId"));
+  const parsed = email.safeParse(formData.get("email"));
+  if (!id.success) return { error: "Curso inválido." };
+  if (!parsed.success) return { fieldErrors: { email: [parsed.error.issues[0].message] } };
+  const { supabase } = await ownerContext(id.data);
+  const { error } = await supabase.rpc("grant_access", { p_course: id.data, p_email: parsed.data });
+  if (error) {
+    return error.message.includes("user_not_found")
+      ? { fieldErrors: { email: ["Ninguém com esse e-mail. Peça para a pessoa criar a conta primeiro."] } }
+      : { error: "Não foi possível liberar o acesso. Tente novamente." };
+  }
+  revalidatePath(`/studio/cursos/${id.data}`);
+  return { ok: true, message: `Acesso liberado para ${parsed.data}.` };
+}
+
+/** Removes an access the owner granted by hand. Purchases only leave with a refund. */
+export async function revokeAccess(formData: FormData) {
+  const courseId = uuid.parse(formData.get("courseId"));
+  const studentId = uuid.parse(formData.get("studentId"));
+  const { supabase } = await ownerContext(courseId);
+  await supabase.rpc("revoke_access", { p_course: courseId, p_student: studentId });
   revalidatePath(`/studio/cursos/${courseId}`);
 }

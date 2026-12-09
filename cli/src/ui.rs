@@ -81,6 +81,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Screen::Courses => courses(f, app, body),
         Screen::Course => course(f, app, body),
         Screen::Import => import(f, app, body),
+        Screen::Templates => templates(f, app, body),
+        Screen::Team => team(f, app, body),
         Screen::Guide => guide(f, app, body),
         Screen::Integrations => integrations_screen(f, app, body),
     }
@@ -109,7 +111,9 @@ fn screen_name(s: Screen) -> &'static str {
         Screen::Setup => "Configuração",
         Screen::Courses => "Meus cursos",
         Screen::Course => "Editor do curso",
-        Screen::Import => "Importar cursos ENEM",
+        Screen::Import => "Importar modelos ENEM",
+        Screen::Templates => "Modelos ENEM",
+        Screen::Team => "Equipe",
         Screen::Masterbase => "Masterbase",
         Screen::Integrations => "Integrações",
         Screen::Guide => "Guia para iniciantes",
@@ -127,8 +131,10 @@ fn hints(app: &App) -> String {
         Screen::Home => "  ↑↓ escolhe · Enter abre · q sai",
         Screen::Setup | Screen::Masterbase => "  ↑↓ escolhe · Enter abre · Esc volta",
         Screen::Integrations => "  ↑↓ escolhe · Enter configura · t testa as chaves salvas · Esc volta",
-        Screen::Courses => "  Enter abre · n novo curso · p publica · v vê no site · x exclui · r atualiza · Esc volta",
-        Screen::Course => "  m módulo · a aula · q questão · Enter edita · x exclui · p publica · v vê no site · Esc volta",
+        Screen::Courses => "  Enter abre · n novo curso · $ preço · p publica · v vê no site · x exclui · r atualiza · Esc volta",
+        Screen::Course => "  m módulo · a aula · q questão · Enter edita · x exclui · $ preço · p publica · v vê no site · Esc volta",
+        Screen::Templates => "  Espaço marca · a marca todos · Enter/i importa como rascunho · Esc volta",
+        Screen::Team => "  n adiciona professor · x tira da equipe · r atualiza · Esc volta",
         Screen::Import => "  v abre o catálogo · Enter/Esc volta",
         Screen::Guide => "  ↑↓ PgUp PgDn rola · Esc volta",
     }
@@ -305,7 +311,7 @@ fn courses(f: &mut Frame, app: &App, area: Rect) {
             Line::from(""),
             Line::from("Você ainda não tem cursos.").bold(),
             Line::from(""),
-            Line::from("Aperte n para criar o primeiro, ou volte ao início e escolha “Importar cursos ENEM”.").fg(MUTED),
+            Line::from("Aperte n para criar o primeiro, ou volte ao início e abra os “Modelos ENEM”.").fg(MUTED),
         ]);
         f.render_widget(Paragraph::new(text).alignment(Alignment::Center).block(panel("Meus cursos")), area);
         return;
@@ -318,6 +324,7 @@ fn courses(f: &mut Frame, app: &App, area: Rect) {
             let level = c["level"].as_u64().unwrap_or(1) as u8;
             let color = if subject.is_empty() { BRAND } else { rgb(&content::color(subject, level)) };
             let published = c["status"] == "published";
+            let cents = c["price_cents"].as_i64().unwrap_or(0);
             ListItem::new(Line::from(vec![
                 Span::styled(if subject.is_empty() { "  ●  ".into() } else { format!(" {level}  ") }, Style::new().bg(color).fg(Color::White).bold()),
                 Span::raw("  "),
@@ -326,6 +333,7 @@ fn courses(f: &mut Frame, app: &App, area: Rect) {
                     if published { " Publicado " } else { " Rascunho  " },
                     Style::new().fg(if published { MINT } else { SUN }),
                 ),
+                Span::styled(format!("  {}", price(cents)), Style::new().fg(if cents >= 500 { Color::White } else { MUTED })),
             ]))
         })
         .collect();
@@ -345,9 +353,10 @@ fn course(f: &mut Frame, app: &App, area: Rect) {
     let color = if subject.is_empty() { BRAND } else { rgb(&content::color(subject, level)) };
     let published = c["status"] == "published";
     let title = format!(
-        "{} · {}",
+        "{} · {} · {}",
         c["title"].as_str().unwrap_or(""),
-        if published { "publicado" } else { "rascunho" }
+        if published { "publicado" } else { "rascunho" },
+        price(c["price_cents"].as_i64().unwrap_or(0))
     );
     let list: Vec<ListItem> = app
         .rows
@@ -386,6 +395,80 @@ fn course(f: &mut Frame, app: &App, area: Rect) {
     let mut state = ListState::default().with_selected(Some(app.selected));
     let block = panel(&title).border_style(Style::new().fg(color));
     f.render_stateful_widget(List::new(list).block(block).highlight_style(Style::new().bg(Color::Rgb(40, 44, 58)).add_modifier(Modifier::BOLD)), area, &mut state);
+}
+
+/// "R$ 49,90", ou um aviso quando o curso ainda não tem preço.
+fn price(cents: i64) -> String {
+    if cents <= 0 {
+        return "sem preço".into();
+    }
+    let reais = (cents / 100).to_string();
+    let mut grouped = String::new();
+    for (i, ch) in reais.chars().enumerate() {
+        if i > 0 && (reais.len() - i) % 3 == 0 {
+            grouped.push('.');
+        }
+        grouped.push(ch);
+    }
+    format!("R$ {grouped},{:02}", cents % 100)
+}
+
+fn templates(f: &mut Frame, app: &App, area: Rect) {
+    let area = area.inner(Margin::new(1, 0));
+    let pack = content::pack();
+    let list: Vec<ListItem> = pack
+        .courses
+        .iter()
+        .zip(&app.picked)
+        .map(|(c, picked)| {
+            let lessons: usize = c.modules.iter().map(|m| m.lessons.len()).sum();
+            ListItem::new(Line::from(vec![
+                Span::styled(if *picked { " [x] " } else { " [ ] " }, Style::new().fg(if *picked { MINT } else { MUTED }).bold()),
+                Span::styled(format!(" {}  ", c.level), Style::new().bg(rgb(&content::color(&c.subject, c.level))).fg(Color::White).bold()),
+                Span::raw("  "),
+                Span::styled(format!("{:<30}", content::title(&c.subject, c.level)), Style::new().bold()),
+                Span::styled(format!("{} módulos · {lessons} aulas · {} questões", c.modules.len(), c.questions.len()), Style::new().fg(MUTED)),
+            ]))
+        })
+        .collect();
+    let mut state = ListState::default().with_selected(Some(app.selected));
+    let title = format!("Modelos ENEM · {} de {} marcados · entram como rascunho seu", app.picked_count(), app.picked.len());
+    f.render_stateful_widget(
+        List::new(list).block(panel(&title)).highlight_style(Style::new().bg(Color::Rgb(40, 44, 58))).highlight_symbol("▶ "),
+        area,
+        &mut state,
+    );
+}
+
+fn team(f: &mut Frame, app: &App, area: Rect) {
+    let area = area.inner(Margin::new(1, 0));
+    if app.staff.is_empty() {
+        let text = Text::from(vec![Line::from(""), Line::from("Carregando a equipe…").fg(MUTED)]);
+        f.render_widget(Paragraph::new(text).alignment(Alignment::Center).block(panel("Equipe")), area);
+        return;
+    }
+    let list: Vec<ListItem> = app
+        .staff
+        .iter()
+        .map(|m| {
+            let owner = m["role"] == "dono";
+            ListItem::new(Line::from(vec![
+                Span::styled(if owner { " Dono      " } else { " Professor " }, Style::new().fg(if owner { SUN } else { BRAND }).bold()),
+                Span::raw("  "),
+                Span::styled(format!("{:<28}", m["full_name"].as_str().filter(|n| !n.is_empty()).unwrap_or("Sem nome")), Style::new().bold()),
+                Span::styled(m["email"].as_str().unwrap_or("").to_owned(), Style::new().fg(MUTED)),
+            ]))
+        })
+        .collect();
+    let mut state = ListState::default().with_selected(Some(app.selected));
+    f.render_stateful_widget(
+        List::new(list)
+            .block(panel(&format!("Equipe ({}) · cada professor vende os próprios cursos", app.staff.len())))
+            .highlight_style(Style::new().bg(Color::Rgb(40, 44, 58)))
+            .highlight_symbol("▶ "),
+        area,
+        &mut state,
+    );
 }
 
 fn import(f: &mut Frame, app: &App, area: Rect) {

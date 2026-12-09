@@ -104,6 +104,19 @@ impl Api {
         check(res).map(drop)
     }
 
+    /// `POST /rest/v1/rpc/<função>`: funções do banco, como `list_staff`.
+    pub fn rpc(&self, function: &str, args: Value) -> Result<Value> {
+        let res = self.auth(self.http.post(format!("{}/rest/v1/rpc/{function}", self.url))).json(&args).send()?;
+        check(res)
+    }
+
+    /// Papel da conta logada: aluno, professor ou dono.
+    pub fn role(&self) -> Result<String> {
+        let uid = self.user_id()?;
+        let rows = self.select(&format!("profiles?select=role&id=eq.{uid}"))?;
+        Ok(rows.first().and_then(|r| r["role"].as_str()).unwrap_or("aluno").to_owned())
+    }
+
     pub fn delete(&self, table: &str, filter: &str) -> Result<()> {
         let res = self.auth(self.http.delete(format!("{}/rest/v1/{table}?{filter}", self.url))).send()?;
         check(res).map(drop)
@@ -144,7 +157,11 @@ fn check(res: Response) -> Result<Value> {
         m if m.contains("Email not confirmed") => "Confirme o e-mail antes de entrar (veja sua caixa de entrada).".to_owned(),
         m if m.contains("already registered") => "Já existe uma conta com esse e-mail. Use “Entrar”.".to_owned(),
         m if m.contains("Password should be") => "A senha precisa ter pelo menos 6 caracteres.".to_owned(),
-        m if m.contains("row-level security") => "Sem permissão: este conteúdo não é seu.".to_owned(),
+        m if m.contains("row-level security") => "Sem permissão: este conteúdo não é seu (ou sua conta é de aluno).".to_owned(),
+        m if m.contains("price_required") => "Todo curso publicado precisa de preço, a partir de R$ 5,00 (tecla $).".to_owned(),
+        m if m.contains("only_owner") => "Só o dono da escola pode fazer isso.".to_owned(),
+        m if m.contains("user_not_found") => "Não achei ninguém com esse e-mail. A pessoa precisa criar a conta no site primeiro.".to_owned(),
+        m if m.contains("cannot_change_self") => "Você não pode mudar o próprio papel.".to_owned(),
         m if m.contains("duplicate key") => "Já existe um registro igual (por exemplo, um curso com o mesmo endereço).".to_owned(),
         m if m.contains("JWT expired") => "Sua sessão expirou. Entre de novo.".to_owned(),
         m => format!("{m} (HTTP {})", status.as_u16()),
