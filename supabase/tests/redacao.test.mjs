@@ -67,7 +67,7 @@ const ALUNA = await user("Aluna");
 const ALUNO = await user("Aluno");
 
 const course = async (owner, status = "published") =>
-  (await db.query(`insert into public.courses (owner_id, slug, title, subject, level, status) values ($1, $2, 'Redação ENEM', 'redacao', 1, $3) returning id`, [owner, `r-${++n}-x`, status])).rows[0].id;
+  (await db.query(`insert into public.courses (owner_id, slug, title, subject, level, status, price_cents) values ($1, $2, 'Redação ENEM', 'redacao', 1, $3, 4990) returning id`, [owner, `r-${++n}-x`, status])).rows[0].id;
 const CURSO = await course(PROF);
 const RASCUNHO = await course(PROF, "draft");
 const OUTRO_CURSO = await course(OUTRO_PROF);
@@ -83,7 +83,14 @@ const TEMA_RASCUNHO = (await as(PROF, `insert into public.essay_themes (course_i
 const TEMA_FECHADO = (await as(PROF, `insert into public.essay_themes (course_id, title, is_open) values ($1, 'Tema fechado', false) returning id`, [CURSO])).rows[0].id;
 
 r = await as(ALUNA, `select id from public.essay_themes`);
-r.rows.length === 1 && r.rows[0].id === TEMA ? ok("aluna vê só temas abertos de cursos publicados") : fail(`temas visíveis: ${JSON.stringify(r.rows)}`);
+r.rows.length === 0 ? ok("sem matrícula, a aluna não vê os temas") : fail(`temas sem matrícula: ${JSON.stringify(r.rows)}`);
+await expectError("sem matrícula, não envia redação", () => as(ALUNA, `select public.submit_essay($1, 't', 'texto', null, null)`, [TEMA]), "not_enrolled");
+const matricular = (uid, curso) => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1, $2, 'stripe')`, [uid, curso]);
+await matricular(ALUNA, CURSO);
+await matricular(ALUNO, CURSO);
+await matricular(ALUNA, RASCUNHO);
+r = await as(ALUNA, `select id from public.essay_themes`);
+r.rows.length === 1 && r.rows[0].id === TEMA ? ok("matriculada, vê só temas abertos de cursos publicados") : fail(`temas visíveis: ${JSON.stringify(r.rows)}`);
 r = await as(null, `select id from public.essay_themes`).catch(() => ({ rows: [] }));
 r.rows.length === 0 ? ok("visitante não vê temas") : fail("visitante viu temas");
 await expectError("aluna não edita tema", async () => {
@@ -106,8 +113,8 @@ const ESSAY = r.rows[0].id;
 ok("aluna envia redação digitada");
 r = await db.query(`select status from public.essays where id = $1`, [ESSAY]);
 r.rows[0].status === "enviada" ? ok("status inicial: enviada") : fail(`status: ${r.rows[0].status}`);
-r = await db.query(`select 1 from public.enrollments where user_id = $1 and course_id = $2`, [ALUNA, CURSO]);
-r.rows.length === 1 ? ok("envio matricula a aluna no curso") : fail("sem matrícula");
+r = await db.query(`select source from public.enrollments where user_id = $1 and course_id = $2`, [ALUNA, CURSO]);
+r.rows.length === 1 && r.rows[0].source === "stripe" ? ok("envio não mexe na matrícula") : fail("matrícula mudou");
 await expectError("segunda redação pendente no mesmo tema", () => submit(ALUNA, TEMA, "outra"), "essay_pending");
 
 await expectError("aluna não insere redação direto na tabela", () =>

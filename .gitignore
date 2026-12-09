@@ -44,3 +44,6 @@ next-env.d.ts
 # painel em Rust e integração Masterbase
 /cli/target/
 /.masterbase/
+
+# mídia local (vídeos de apresentação, ~682 MB)
+/video/

@@ -313,8 +313,8 @@ pub static ALL: &[Integration] = &[
     Integration {
         id: Id::Stripe,
         name: "Stripe",
-        summary: "Venda seus cursos (cartão e Pix). Criar continua grátis; sem as chaves, todo curso é grátis.",
-        required: false,
+        summary: "Obrigatória para vender. Sem as chaves, nenhum curso pode ser publicado.",
+        required: true,
         any_of: false,
         keys: &[
             key("STRIPE_SECRET_KEY", "Secret key", "sk_test_… (teste) ou sk_live_… (real)", Vis::Secret, true, stripe_secret),
@@ -322,7 +322,8 @@ pub static ALL: &[Integration] = &[
             key("SUPABASE_SECRET_KEY", "Supabase secret key", "sb_secret_… (Supabase local: já vem preenchida)", Vis::Secret, true, supabase_secret),
         ],
         tutorial: &[
-            "Criar e publicar cursos é grátis. Com a Stripe, você põe preço no seu curso (Estúdio → Configurações → Preço) e o aluno paga com cartão ou Pix.",
+            "Todo curso publicado tem preço (mínimo R$ 5,00). O aluno paga com cartão ou Pix e o acesso libera sozinho.",
+            "Sem a Stripe ligada, os cursos ficam em rascunho: não dá para publicar o que ninguém consegue comprar.",
             "O dinheiro cai direto na SUA conta Stripe; o Curso On não fica com nada.",
             "1. Crie a conta em https://dashboard.stripe.com/register",
             "2. Ligue o “Modo de teste” (Test mode) no topo. Comece sempre por ele.",

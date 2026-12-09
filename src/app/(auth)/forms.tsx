@@ -46,7 +46,7 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
       <p className="text-center text-[15px] text-muted">
         Primeira vez aqui?{" "}
         <Link href={next ? `/cadastro?next=${encodeURIComponent(next)}` : "/cadastro"} className="font-display font-extrabold text-brand hover:underline">
-          Criar conta grátis
+          Criar conta
         </Link>
       </p>
     </div>

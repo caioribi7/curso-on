@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { MotivatingText, StatusChip, StatusSteps } from "@/components/redacao/essay-ui";
 import { EssayFile } from "@/components/redacao/essay-file";
 import { aiProvider } from "@/lib/ai-correction";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { formatDate, getEssay, getEssayComments, getEssayFileUrl, getOwnedCourseOptions } from "@/lib/redacao";
 import { claimEssay } from "../actions";
 import { CorrectionForm } from "./correction-form";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Corrigir redação · Estúdio" };
 
 export default async function CorrectPage({ params }: PageProps<"/studio/redacao/[id]">) {
   const { id } = await params;
-  await requireUser(`/studio/redacao/${id}`);
+  await requireStaff(`/studio/redacao/${id}`);
   const essay = /^[0-9a-f-]{36}$/i.test(id) ? await getEssay(id) : null;
   const owned = await getOwnedCourseOptions();
   if (!essay || !owned.some((c) => c.id === essay.course_id)) notFound();

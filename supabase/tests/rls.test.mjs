@@ -53,7 +53,7 @@ async function as(uid, sql, params) {
   }
 }
 
-// Owner creates a free course, module, lesson, content, question
+// Owner creates a course, module, lesson, content, question
 const c = await as(OWNER, `insert into public.courses (owner_id, slug, title, theme_color, icon) values ($1, 'mat-abc12', 'Matemática', '#3B5BFD', 'abacus') returning id`, [OWNER]);
 const courseId = c.rows[0].id;
 ok("dono cria curso");
@@ -72,9 +72,12 @@ ok("dono cria módulo, aula, conteúdo, questão e gabarito");
 // Draft invisible to others
 let r = await as(STUDENT, `select id from public.courses where id = $1`, [courseId]);
 r.rows.length === 0 ? ok("rascunho invisível para aluno") : fail("rascunho visível");
-await expectError("aluno não matricula em rascunho", () => as(STUDENT, `select public.enroll_free($1)`, [courseId]));
+await expectError("aluno não libera acesso para si mesmo", () => as(STUDENT, `select public.grant_access($1, 's@x')`, [courseId]));
 
-await as(OWNER, `update public.courses set status='published' where id=$1`, [courseId]);
+await expectError("publicar sem preço", () => as(OWNER, `update public.courses set status='published' where id=$1`, [courseId]));
+await expectError("publicar por R$ 4,99", () => as(OWNER, `update public.courses set status='published', price_cents=499 where id=$1`, [courseId]));
+await as(OWNER, `update public.courses set status='published', price_cents=4990 where id=$1`, [courseId]);
+ok("publica com preço (R$ 49,90)");
 r = await as(null, `select id from public.courses where id = $1`, [courseId]);
 r.rows.length === 1 ? ok("publicado visível para anônimo") : fail("publicado invisível");
 
@@ -94,8 +97,8 @@ await expectError("aluno não edita curso alheio", async () => {
 });
 
 // Enroll + progress
-await as(STUDENT, `select public.enroll_free($1)`, [courseId]);
-ok("matrícula grátis via RPC");
+await as(OWNER, `select public.grant_access($1, 'S@X ')`, [courseId]);
+ok("dono libera o acesso da aluna pelo e-mail");
 r = await as(STUDENT, `select body from public.lesson_contents where lesson_id=$1`, [lessonId]);
 r.rows[0]?.body === "segredo" ? ok("conteúdo liberado após matrícula") : fail("conteúdo não liberado");
 r = await as(STUDENT, `select public.complete_lesson($1) as xp`, [lessonId]);
@@ -120,17 +123,32 @@ r.rows[0].n === 1 ? ok("dono vê matrículas do curso") : fail("dono não vê");
 r = await as(STRANGER, `select count(*)::int n from public.enrollments`);
 r.rows[0].n === 0 ? ok("estranho não vê matrículas") : fail("matrículas vazaram");
 
-// Tudo grátis: matrícula direta pela API, só em nome próprio e em curso publicado
-const pub = await as(OWNER, `insert into public.courses (owner_id, slug, title, theme_color, icon, status) values ($1,'livre-xyz12','Livre','#FF6B4A','code','published') returning id`, [OWNER]);
-const pubId = pub.rows[0].id;
-r = await as(STRANGER, `insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free') returning id`, [STRANGER, pubId]);
-r.rows.length === 1 ? ok("aluno se matricula direto em curso publicado") : fail("auto-matrícula");
-await expectError("matrícula em nome de outro", () => as(STRANGER, `insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free')`, [STUDENT, pubId]));
-const draft = await as(OWNER, `insert into public.courses (owner_id, slug, title) values ($1,'rascunho-xyz12','Rascunho') returning id`, [OWNER]);
-await expectError("matrícula direta em rascunho", () => as(STRANGER, `insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free')`, [STRANGER, draft.rows[0].id]));
-// Venda é opcional: todo curso nasce grátis (detalhes em vendas.test.mjs).
-r = await db.query("select count(*)::int n from public.courses where price_cents <> 0");
-r.rows[0].n === 0 ? ok("cursos nascem grátis (price_cents = 0)") : fail("preço padrão");
+// Sem matrícula grátis: aluno não entra sozinho em curso nenhum
+await expectError("enroll_free não existe mais", () => as(STRANGER, `select public.enroll_free($1)`, [courseId]));
+await expectError("matrícula 'free' direta", () => as(STRANGER, `insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free')`, [STRANGER, courseId]));
+await expectError("origem 'free' não existe mais", () => db.query(`insert into public.enrollments (user_id, course_id, source) values ($1,$2,'free')`, [STRANGER, courseId]));
+await expectError("estranho libera acesso em curso alheio", () => as(STRANGER, `select public.grant_access($1, 'x@x')`, [courseId]));
+await expectError("liberar para e-mail sem conta", () => as(OWNER, `select public.grant_access($1, 'ninguem@x')`, [courseId]));
+await expectError("curso publicado já nascendo sem preço", () => as(OWNER, `insert into public.courses (owner_id, slug, title, status) values ($1,'livre-xyz12','Livre','published')`, [OWNER]));
+
+// Papéis: a primeira conta é a dona; as outras nascem aluno
+r = await db.query(`select id, role from public.profiles order by id`);
+r.rows.find((x) => x.id === OWNER).role === "dono" && r.rows.filter((x) => x.role === "aluno").length === 2 ? ok("primeira conta é dona, as outras são aluno") : fail(`papéis: ${JSON.stringify(r.rows)}`);
+await expectError("aluno não cria curso", () => as(STUDENT, `insert into public.courses (owner_id, slug, title) values ($1,'meu-curso-a1','Meu curso')`, [STUDENT]));
+await expectError("aluno não se promove", () => as(STUDENT, `update public.profiles set role='professor' where id=$1`, [STUDENT]));
+await expectError("aluno não promove ninguém", () => as(STUDENT, `select public.set_member_role($1, 'professor')`, [STRANGER]));
+await expectError("dono não vira dono outra conta", () => as(OWNER, `select public.set_member_role($1, 'dono')`, [STRANGER]));
+await expectError("aluno não lista a equipe", () => as(STUDENT, `select * from public.list_staff()`));
+r = await as(OWNER, `select * from public.find_member('x@x')`);
+r.rows[0]?.id === STRANGER ? ok("dono acha conta pelo e-mail") : fail("find_member");
+await as(OWNER, `select public.set_member_role($1, 'professor')`, [STRANGER]);
+r = await as(STRANGER, `insert into public.courses (owner_id, slug, title) values ($1,'curso-novo-p1','Curso do professor') returning id`, [STRANGER]);
+r.rows.length === 1 ? ok("professor promovido cria curso") : fail("professor cria curso");
+r = await as(OWNER, `select * from public.list_staff()`);
+r.rows.length === 2 && r.rows[0].role === "dono" ? ok("dono vê a equipe (dono e professor)") : fail(`equipe: ${JSON.stringify(r.rows)}`);
+await as(OWNER, `select public.set_member_role($1, 'aluno')`, [STRANGER]);
+await expectError("rebaixado não cria mais curso", () => as(STRANGER, `insert into public.courses (owner_id, slug, title) values ($1,'curso-novo-p2','Outro')`, [STRANGER]));
+await expectError("segunda conta dona", () => db.query(`update public.profiles set role='dono' where id=$1`, [STUDENT]));
 
 r = await as(STUDENT, `update public.profiles set full_name = 'Aluna Nova' where id = $1 returning full_name`, [STUDENT]);
 r.rows[0]?.full_name === "Aluna Nova" ? ok("aluno edita o próprio nome") : fail("nome");
@@ -138,7 +156,7 @@ r = await as(STUDENT, `update public.profiles set full_name = 'x' where id = $1 
 r.rows.length === 0 ? ok("aluno não edita nome alheio") : fail("nome alheio");
 
 // ENEM: matéria + nível
-const enem = await as(OWNER, `insert into public.courses (owner_id, slug, title, theme_color, icon, subject, level, status) values ($1,'enem-matematica-2','Matemática 2','#2534B8','abacus','matematica',2,'published') returning subject, level`, [OWNER]);
+const enem = await as(OWNER, `insert into public.courses (owner_id, slug, title, theme_color, icon, subject, level, status, price_cents) values ($1,'enem-matematica-2','Matemática 2','#2534B8','abacus','matematica',2,'published',4990) returning subject, level`, [OWNER]);
 enem.rows[0]?.subject === "matematica" && enem.rows[0]?.level === 2 ? ok("curso ENEM com matéria e nível") : fail("curso ENEM");
 await expectError("matéria desconhecida", () => as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level) values ($1,'x-astro','Astrologia','astrologia',1)`, [OWNER]));
 await expectError("nível 3", () => as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level) values ($1,'x-fis3','Física 3','fisica',3)`, [OWNER]));
@@ -162,14 +180,14 @@ await expectError("aluno não chama check_achievements", () => as(STUDENT, `sele
 await expectError("aluno não cria conquista", () => as(STUDENT, `insert into public.achievements (slug, name, description) values ('hack','Hack','x')`));
 
 // Sobe de Nível: zera Física 1 e se matricula em Física 2
-const f1 = await as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level, status) values ($1,'fis-1-t','Física 1','fisica',1,'published') returning id`, [OWNER]);
-const f2 = await as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level, status) values ($1,'fis-2-t','Física 2','fisica',2,'published') returning id`, [OWNER]);
+const f1 = await as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level, status, price_cents) values ($1,'fis-1-t','Física 1','fisica',1,'published',4990) returning id`, [OWNER]);
+const f2 = await as(OWNER, `insert into public.courses (owner_id, slug, title, subject, level, status, price_cents) values ($1,'fis-2-t','Física 2','fisica',2,'published',4990) returning id`, [OWNER]);
 const fm = await as(OWNER, `insert into public.modules (course_id, title) values ($1,'M') returning id`, [f1.rows[0].id]);
 const fl = await as(OWNER, `insert into public.lessons (course_id, module_id, title, xp_reward) values ($1,$2,'A',10) returning id`, [f1.rows[0].id, fm.rows[0].id]);
-await as(STRANGER, `select public.enroll_free($1)`, [f1.rows[0].id]);
+await as(OWNER, `select public.grant_access($1, 'x@x')`, [f1.rows[0].id]);
 await as(STRANGER, `select public.complete_lesson($1)`, [fl.rows[0].id]);
 (await badges(STRANGER)).includes("sobe-de-nivel") ? fail("Sobe de Nível antes do nível 2") : ok("sem nível 2, sem Sobe de Nível");
-await as(STRANGER, `select public.enroll_free($1)`, [f2.rows[0].id]);
+await as(OWNER, `select public.grant_access($1, 'x@x')`, [f2.rows[0].id]);
 (await badges(STRANGER)).includes("sobe-de-nivel") ? ok("Sobe de Nível ao começar o nível 2") : fail("sobe de nível");
 r = await db.query(`select public.subject_area('fisica') a, public.subject_area('redacao') b`);
 r.rows[0].a === "natureza" && r.rows[0].b === "linguagens" ? ok("matéria → área do ENEM") : fail("subject_area");

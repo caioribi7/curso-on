@@ -75,31 +75,40 @@ No painel: **Abrir a plataforma**. Na primeira vez ele instala as dependências 
 
 Para desligar o site, aperte Ctrl+C no terminal e depois Enter para voltar ao painel.
 
-## 5. Crie sua conta de professor
+## 5. Crie a conta do dono
 
-No painel: **Criar conta de professor**. Coloque seu nome, e-mail e uma senha de pelo menos 8 caracteres. A mesma conta funciona no site.
+No painel: **Criar a conta do dono**. Coloque seu nome, e-mail e uma senha de pelo menos 8 caracteres. A mesma conta funciona no site.
 
-No Supabase na nuvem, ele pode pedir para confirmar o e-mail. Abra o e-mail, confirme e use **Entrar como professor**.
+A primeira conta criada na instalação vira a **dona** da escola. As contas seguintes (seus alunos) nascem como **aluno**. Se outro professor vai montar cursos com você, peça para ele criar a conta no site e promova em **Equipe → n**.
+
+No Supabase na nuvem, ele pode pedir para confirmar o e-mail. Abra o e-mail, confirme e use **Entrar**.
+
+### Ligue a Stripe
+
+Todo curso publicado tem preço, então a Stripe é obrigatória para publicar. No painel: **Configurar → Ligar a Stripe**. O passo a passo aparece na tela; comece pelo modo de teste.
 
 ## 6. Seus primeiros cursos
 
-### O jeito rápido: importar o pacote ENEM
+### O jeito rápido: modelos ENEM
 
-**Importar cursos ENEM** cria 26 cursos prontos (13 matérias, níveis 1 e 2), com módulos, aulas curtas e questões. Depois é só editar do seu jeito.
+**Modelos ENEM** mostra 26 cursos prontos (13 matérias, níveis 1 e 2), com módulos, aulas curtas e questões. Marque os que quiser com a barra de espaço (ou **a** para todos) e aperte Enter. Eles entram como **rascunho seu**: revise, ponha o preço (tecla **$**) e publique (tecla **p**).
 
 ### Criar do zero
 
-1. **Meus cursos → n** (novo curso). Escolha a matéria com as setas ← →, e o nível. Todo curso nasce grátis; se quiser vender, ponha um preço no site (Estúdio → Configurações) depois de ligar a Stripe em Integrações.
+1. **Meus cursos → n** (novo curso). Escolha a matéria com as setas ← →, e o nível. O curso nasce como rascunho, sem preço.
 2. Dentro do curso, aperte **m** para criar um módulo (um capítulo, como “Funções”).
 3. Com o módulo selecionado, aperte **a** para criar uma aula. O conteúdo aceita Markdown:
    - `# Título` para títulos
    - `- item` para listas
    - `**negrito**` para destacar
 4. Aperte **q** para criar questões de múltipla escolha. Escreva a explicação: o aluno vê depois de responder.
-5. Quando estiver pronto, aperte **p** para publicar. Rascunhos só você vê.
-6. Aperte **v** para ver o curso no site.
+5. Aperte **$** para pôr o preço (mínimo R$ 5,00).
+6. Quando estiver pronto, aperte **p** para publicar. Rascunhos só você vê. Para publicar, o curso precisa de preço e a Stripe precisa estar ligada.
+7. Aperte **v** para ver o curso no site.
 
-Dica: deixe a primeira aula como **prévia**. Quem visita a página do curso consegue ler antes de clicar em “Começar curso”.
+Dica: deixe uma ou duas aulas como **prévia** (no site: Estúdio → aula → Prévia grátis). Elas abrem para qualquer visitante, sem conta, e são a vitrine do curso antes da compra.
+
+Precisa dar o curso para alguém sem cobrar (bolsa, cortesia, aluno da sua escola física)? No site: **Estúdio → curso → Alunos → Liberar acesso**, com o e-mail da conta do aluno.
 
 ## 7. Masterbase: ver o banco sem SQL (opcional)
 

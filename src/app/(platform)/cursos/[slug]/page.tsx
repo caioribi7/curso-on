@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckIcon, ChevronRight, LockIcon, ModuleGlyph, PlayIcon, moduleIconBg } from "@/components/icons/flat-icons";
 import { CourseBadge } from "@/components/icons/subject-icon";
@@ -8,7 +9,7 @@ import { getCurrentUser } from "@/lib/dal";
 import { getCourseBySlug, getCourseOutline, isEnrolled } from "@/lib/queries";
 import { isSalesEnabled } from "@/lib/env";
 import { cn, courseThemeVars, formatPrice } from "@/lib/utils";
-import { enrollFree, startCheckout } from "../../app/actions";
+import { startCheckout } from "../../app/actions";
 
 export async function generateMetadata({ params }: PageProps<"/cursos/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -18,7 +19,6 @@ export async function generateMetadata({ params }: PageProps<"/cursos/[slug]">):
 }
 
 const ERRORS: Record<string, string> = {
-  matricula: "Não foi possível concluir a matrícula. Tente novamente.",
   pagamento: "A compra não está disponível agora. Tente de novo em instantes.",
 };
 
@@ -36,8 +36,8 @@ export default async function CourseSalesPage({ params, searchParams }: PageProp
   const xp = lessons.reduce((s, l) => s + l.xp_reward, 0);
   const error = typeof sp.erro === "string" ? ERRORS[sp.erro] : undefined;
   const cancelled = sp.checkout === "cancelado";
-  const paid = course.price_cents > 0;
   const salesOn = isSalesEnabled();
+  const previews = lessons.filter((l) => l.is_preview);
 
   const cta = (() => {
     if (enrolled || isOwner) {
@@ -50,28 +50,17 @@ export default async function CourseSalesPage({ params, searchParams }: PageProp
     if (!user) {
       return (
         <ButtonLink href={`/cadastro?next=${encodeURIComponent(`/cursos/${course.slug}`)}`} size="lg" className="w-full">
-          {paid ? "Criar conta para comprar" : "Criar conta e começar"}
+          Criar conta para comprar
         </ButtonLink>
       );
     }
-    if (paid) {
-      return (
-        <form action={startCheckout} className="flex flex-col gap-2">
-          <input type="hidden" name="courseId" value={course.id} />
-          <SubmitButton size="lg" className="w-full" pendingText="Abrindo pagamento…" disabled={!salesOn}>
-            Comprar por {formatPrice(course.price_cents, course.currency)}
-          </SubmitButton>
-          {!salesOn ? <p className="text-center text-sm text-muted">Vendas pausadas no momento.</p> : null}
-        </form>
-      );
-    }
     return (
-      <form action={enrollFree}>
+      <form action={startCheckout} className="flex flex-col gap-2">
         <input type="hidden" name="courseId" value={course.id} />
-        <input type="hidden" name="slug" value={course.slug} />
-        <SubmitButton size="lg" className="w-full" pendingText="Matriculando…">
-          <PlayIcon /> Começar curso
+        <SubmitButton size="lg" className="w-full" pendingText="Abrindo pagamento…" disabled={!salesOn}>
+          Comprar por {formatPrice(course.price_cents, course.currency)}
         </SubmitButton>
+        {!salesOn ? <p className="text-center text-sm text-muted">Vendas pausadas no momento.</p> : null}
       </form>
     );
   })();
@@ -104,6 +93,31 @@ export default async function CourseSalesPage({ params, searchParams }: PageProp
             </div>
           </section>
 
+          {previews.length && !enrolled && !isOwner ? (
+            <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-2xl font-black">Assista antes de comprar</h2>
+                <p className="text-muted">
+                  {previews.length === 1 ? "Uma aula está aberta" : `${previews.length} aulas estão abertas`}, sem precisar de conta.
+                </p>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {previews.map((l) => (
+                  <li key={l.id}>
+                    <Link
+                      href={`/cursos/${course.slug}/previa/${l.id}`}
+                      className="flex items-center gap-3 rounded-inner bg-course-soft px-4 py-3 font-display font-extrabold text-course hover:brightness-95"
+                    >
+                      <PlayIcon size={16} />
+                      <span className="flex-1">{l.title}</span>
+                      <span className="text-sm font-semibold text-muted">{l.duration_minutes} min</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {course.description ? (
             <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-6 sm:p-8">
               <h2 className="text-2xl font-black">Sobre o curso</h2>
@@ -130,9 +144,15 @@ export default async function CourseSalesPage({ params, searchParams }: PageProp
                   {m.lessons.map((l) => (
                     <li key={l.id} className="flex items-center gap-3 border-b border-line px-5 py-3 text-sm last:border-b-0">
                       <span className="text-subtle">{l.is_preview ? <PlayIcon size={14} /> : <LockIcon size={14} />}</span>
-                      <span className="flex-1 font-semibold">{l.title}</span>
+                      {l.is_preview && course.status === "published" ? (
+                        <Link href={`/cursos/${course.slug}/previa/${l.id}`} className="flex-1 font-semibold hover:text-course hover:underline">
+                          {l.title}
+                        </Link>
+                      ) : (
+                        <span className="flex-1 font-semibold">{l.title}</span>
+                      )}
                       {l.is_preview ? (
-                        <span className="rounded-full bg-mint-soft px-2.5 py-0.5 font-display text-xs font-extrabold text-mint-dark">Prévia</span>
+                        <span className="rounded-full bg-mint-soft px-2.5 py-0.5 font-display text-xs font-extrabold text-mint-dark">Prévia grátis</span>
                       ) : null}
                       <span className="text-muted">{l.duration_minutes} min</span>
                     </li>
@@ -156,7 +176,7 @@ export default async function CourseSalesPage({ params, searchParams }: PageProp
                   "Acesso a todas as aulas e atualizações",
                   "Banco de questões com XP",
                   "Ranking da turma e sequência de estudos",
-                  paid ? "Pagamento seguro pela Stripe (cartão ou Pix)" : "Grátis",
+                  "Pagamento seguro pela Stripe (cartão ou Pix)",
                 ].map((b) => (
                   <li key={b} className="flex items-center gap-2.5">
                     <span className="flex size-6 items-center justify-center rounded-full bg-mint text-white">

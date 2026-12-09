@@ -8,15 +8,15 @@ import { CourseBadge } from "@/components/icons/subject-icon";
 import { MathText } from "@/components/math/math-text";
 import { ButtonLink } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { isSalesEnabled } from "@/lib/env";
 import { getAnswerKey, getCourseOutline, getCourseQuestions, getOwnedCourse } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_ICONS, type ModuleWithLessons } from "@/lib/types";
 import { cn, courseThemeVars, formatPrice } from "@/lib/utils";
-import { createLesson, createModule, deleteModule, deleteQuestion, moveLesson, moveModule, updateModule } from "../../actions";
+import { createLesson, createModule, deleteModule, deleteQuestion, moveLesson, moveModule, revokeAccess, updateModule } from "../../actions";
 import { CourseForm } from "../../course-form";
-import { DeleteCourseForm, QuestionForm, StatusForm } from "../../editor-forms";
+import { DeleteCourseForm, GrantAccessForm, QuestionForm, StatusForm } from "../../editor-forms";
 import { MockExamsTab } from "../../mock-exams-tab";
 
 export const metadata: Metadata = { title: "Editar curso" };
@@ -48,7 +48,7 @@ const MODULE_ICON_LABELS: Record<(typeof MODULE_ICONS)[number], string> = {
 export default async function CourseEditorPage({ params, searchParams }: PageProps<"/studio/cursos/[id]">) {
   const { id } = await params;
   const sp = await searchParams;
-  await requireUser(`/studio/cursos/${id}`);
+  await requireStaff(`/studio/cursos/${id}`);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const course = await getOwnedCourse(id);
   if (!course) notFound();
@@ -308,12 +308,12 @@ async function StudentsTab({ courseId }: { courseId: string }) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("enrollments")
-    .select("created_at, source, profile:profiles (full_name, xp)")
+    .select("user_id, created_at, source, profile:profiles (full_name, xp)")
     .eq("course_id", courseId)
     .order("created_at", { ascending: false })
     .limit(200);
-  const rows = (data as unknown as { created_at: string; source: string; profile: { full_name: string; xp: number } | null }[] | null) ?? [];
-  const sourceLabel: Record<string, string> = { free: "Matrícula grátis", stripe: "Compra", manual: "Manual" };
+  const rows = (data as unknown as { user_id: string; created_at: string; source: string; profile: { full_name: string; xp: number } | null }[] | null) ?? [];
+  const sourceLabel: Record<string, string> = { stripe: "Compra", manual: "Liberado por você" };
   const { data: sales } = await supabase.from("payments").select("amount_cents, currency").eq("course_id", courseId).eq("status", "paid");
   const revenue = (sales ?? []).reduce((sum, s) => sum + s.amount_cents, 0);
 
@@ -332,10 +332,11 @@ async function StudentsTab({ courseId }: { courseId: string }) {
         <p className="text-sm text-muted">Taxas e saques ficam no painel da Stripe.</p>
       </section>
     ) : null}
+    <GrantAccessForm courseId={courseId} />
     <section className="overflow-hidden rounded-card border border-line bg-surface">
       <h2 className="border-b border-line p-5 text-xl font-black">Alunos matriculados ({rows.length})</h2>
       {rows.length === 0 ? (
-        <p className="p-8 text-center text-muted">Ainda sem alunos. Publique o curso e compartilhe o link da página do curso.</p>
+        <p className="p-8 text-center text-muted">Ainda sem alunos. Publique o curso com preço e compartilhe o link da página dele: as aulas de prévia ficam abertas para quem visita.</p>
       ) : (
         <table className="w-full text-left text-sm">
           <thead className="bg-canvas font-display text-xs uppercase tracking-wide text-muted">
@@ -344,6 +345,7 @@ async function StudentsTab({ courseId }: { courseId: string }) {
               <th className="px-5 py-3">Origem</th>
               <th className="px-5 py-3">XP total</th>
               <th className="px-5 py-3">Desde</th>
+              <th className="px-5 py-3"><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
           <tbody>
@@ -353,6 +355,15 @@ async function StudentsTab({ courseId }: { courseId: string }) {
                 <td className="px-5 py-3">{sourceLabel[r.source] ?? r.source}</td>
                 <td className="px-5 py-3">{r.profile?.xp ?? 0}</td>
                 <td className="px-5 py-3">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
+                <td className="px-5 py-3 text-right">
+                  {r.source === "manual" ? (
+                    <form action={revokeAccess}>
+                      <input type="hidden" name="courseId" value={courseId} />
+                      <input type="hidden" name="studentId" value={r.user_id} />
+                      <button className="rounded-inner px-3 py-1.5 font-display text-xs font-extrabold text-coral hover:bg-coral-soft">Tirar acesso</button>
+                    </form>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

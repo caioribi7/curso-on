@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { getOwnedCourse } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { Lesson, LessonContent } from "@/lib/types";
@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 export default async function LessonEditorPage({ params }: PageProps<"/studio/cursos/[id]/aulas/[lessonId]">) {
   const { id, lessonId } = await params;
-  await requireUser(`/studio/cursos/${id}/aulas/${lessonId}`);
+  await requireStaff(`/studio/cursos/${id}/aulas/${lessonId}`);
   if (!UUID.test(id) || !UUID.test(lessonId)) notFound();
   const course = await getOwnedCourse(id);
   if (!course) notFound();

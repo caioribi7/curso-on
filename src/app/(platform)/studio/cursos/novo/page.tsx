@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireUser } from "@/lib/dal";
+import { requireStaff } from "@/lib/dal";
 import { CourseForm } from "../../course-form";
 
 export const metadata: Metadata = { title: "Novo curso" };
 
 export default async function NewCoursePage() {
-  await requireUser("/studio/cursos/novo");
+  await requireStaff("/studio/cursos/novo");
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">

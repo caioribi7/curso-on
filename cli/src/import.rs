@@ -1,4 +1,5 @@
-//! Importa o pacote ENEM (`content/enem.json`) para a conta do professor.
+//! Importa modelos do pacote ENEM (`content/enem.json`) como rascunhos do
+//! professor: ele revisa, põe preço e publica para vender.
 
 use crate::api::Api;
 use crate::content::{self, PackCourse};
@@ -20,17 +21,18 @@ enum Outcome {
     Taken,
 }
 
-/// Roda numa thread separada e manda o andamento pelo canal.
-pub fn run(api: Api, tx: Sender<Progress>) {
+/// Roda numa thread separada e manda o andamento pelo canal. `picked` são os
+/// índices dos modelos escolhidos em `content::pack().courses`.
+pub fn run(api: Api, picked: Vec<usize>, tx: Sender<Progress>) {
     let pack = content::pack();
     let (mut created, mut skipped, mut failed) = (0, 0, 0);
-    for course in &pack.courses {
+    for course in picked.iter().filter_map(|&i| pack.courses.get(i)) {
         let name = content::title(&course.subject, course.level);
         match import_course(&api, course) {
             Ok(Outcome::Created) => {
                 created += 1;
                 let lessons: usize = course.modules.iter().map(|m| m.lessons.len()).sum();
-                let _ = tx.send(Progress::Line(format!("✓ {name}: {} módulos, {lessons} aulas, {} questões", course.modules.len(), course.questions.len())));
+                let _ = tx.send(Progress::Line(format!("✓ {name}: rascunho com {} módulos, {lessons} aulas, {} questões", course.modules.len(), course.questions.len())));
             }
             Ok(Outcome::Mine) => {
                 skipped += 1;
@@ -112,8 +114,8 @@ fn import_course(api: &Api, c: &PackCourse) -> Result<Outcome> {
         for q in &c.questions {
             add_question(api, &course_id, None, &q.statement, &q.options, q.correct, &q.difficulty, &q.explanation)?;
         }
-        // Publica só no fim, para nunca deixar um curso pela metade visível aos alunos.
-        api.update("courses", &format!("id=eq.{course_id}"), json!({ "status": "published" }))
+        // Fica em rascunho: o professor revisa, põe preço e publica quando quiser.
+        Ok(())
     })();
 
     if let Err(e) = result {

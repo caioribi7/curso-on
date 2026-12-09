@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { BoltIcon, FlameIcon, NavIcon } from "@/components/icons/flat-icons";
 import { CountUp } from "@/components/motion/count-up";
-import { effectiveStreak, getProfile } from "@/lib/dal";
+import { effectiveStreak, getProfile, isStaff } from "@/lib/dal";
 import { initials } from "@/lib/utils";
 import { signOut } from "@/app/(auth)/actions";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -15,12 +15,14 @@ const LINKS = [
   { href: "/app/redacao", label: "Redação", icon: "essay" as const },
   { href: "/app/simulados", label: "Simulados", icon: "questions" as const },
   { href: "/app/ranking", label: "Ranking", icon: "ranking" as const },
-  { href: "/studio", label: "Estúdio", icon: "studio" as const },
 ];
+const STUDIO = { href: "/studio", label: "Estúdio", icon: "studio" as const, exact: false };
 
 export async function Navbar() {
   const profile = await getProfile();
   const streak = profile ? effectiveStreak(profile) : 0;
+  // The Studio is for the school's team; students never see it.
+  const links = isStaff(profile) ? [...LINKS, STUDIO] : LINKS;
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
@@ -29,7 +31,7 @@ export async function Navbar() {
 
         {/* Pill: items and indicator are rounded-full, so they stay concentric with it. */}
         <nav aria-label="Principal" className="hidden items-center gap-1 rounded-full bg-canvas p-1 md:flex">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <NavLink key={l.href} href={l.href} exact={l.exact}>
               <NavIcon name={l.icon} />
               {/* Icons only until xl, so all items fit; the label stays for screen readers. */}
@@ -64,7 +66,7 @@ export async function Navbar() {
               <p className="truncate px-3 py-2 font-display text-sm font-extrabold">{profile?.full_name || "Sua conta"}</p>
               {/* The main links live here on small screens, where the pill is hidden. */}
               <div className="flex flex-col border-b border-line pb-1.5 mb-1.5 md:hidden">
-                {LINKS.map((l) => (
+                {links.map((l) => (
                   <MenuLink key={l.href} href={l.href} exact={l.exact}>
                     <NavIcon name={l.icon} />
                     {l.label}

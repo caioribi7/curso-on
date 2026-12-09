@@ -5,7 +5,7 @@ import { CourseBadge } from "@/components/icons/subject-icon";
 import { CountUp } from "@/components/motion/count-up";
 import { ButtonLink } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/progress";
-import { effectiveStreak, getProfile, levelFromXp, requireUser } from "@/lib/dal";
+import { effectiveStreak, getProfile, isStaff, levelFromXp, requireUser } from "@/lib/dal";
 import { getMyEnrolledCourses, getStudyDaysThisWeek, getTodayXp } from "@/lib/queries";
 import { AREAS, getSubject } from "@/lib/subjects";
 import { courseThemeVars } from "@/lib/utils";
@@ -118,12 +118,16 @@ export default async function DashboardPage() {
           <div className="flex flex-col items-center gap-4 rounded-card border-2 border-dashed border-line-strong bg-surface px-6 py-14 text-center">
             <CourseIllustration icon="rocket" size={96} />
             <h3 className="text-xl font-black">Nenhum curso por aqui ainda</h3>
-            <p className="max-w-md text-muted">Escolha um curso no catálogo — ou crie o seu no Estúdio.</p>
+            <p className="max-w-md text-muted">
+              {isStaff(profile) ? "Monte seu primeiro curso no Estúdio, ponha preço e publique." : "Escolha um curso no catálogo, veja as aulas de prévia e compre o seu."}
+            </p>
             <div className="flex flex-wrap justify-center gap-3">
               <ButtonLink href="/cursos">Ver cursos</ButtonLink>
-              <ButtonLink href="/studio" variant="secondary">
-                Abrir Estúdio
-              </ButtonLink>
+              {isStaff(profile) ? (
+                <ButtonLink href="/studio" variant="secondary">
+                  Abrir Estúdio
+                </ButtonLink>
+              ) : null}
             </div>
           </div>
         ) : (

@@ -3,31 +3,31 @@ import { Logo } from "@/components/brand/logo";
 import { BoltIcon, CourseIllustration, FlameIcon, ModuleGlyph, PencilIcon, TrophyIcon } from "@/components/icons/flat-icons";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { ButtonLink } from "@/components/ui/button";
-import { getCurrentUser } from "@/lib/dal";
+import { getCurrentUser, getProfile, isStaff } from "@/lib/dal";
 import { isSupabaseConfigured } from "@/lib/env";
 
 const FEATURES = [
   {
-    title: "Monte em minutos",
-    text: "Módulos, aulas com vídeo e texto, tudo arrastando para a ordem certa. Seu curso, sua cor.",
+    title: "Aulas curtas",
+    text: "Vídeo e texto direto ao ponto, organizados por módulo. As aulas de prévia abrem antes da compra.",
     icon: <ModuleGlyph icon="blocks" size={56} />,
     bg: "bg-brand-soft",
   },
   {
     title: "Banco de questões",
-    text: "Alternativas, gabarito protegido e explicação. Cada acerto vira XP para o aluno.",
+    text: "Questões no estilo do ENEM, com explicação. Cada acerto vira XP.",
     icon: <ModuleGlyph icon="target" size={56} />,
     bg: "bg-coral-soft",
   },
   {
     title: "Gamificação de verdade",
-    text: "Níveis, sequência de dias, meta diária e ranking da turma. Estudar vira hábito.",
+    text: "Níveis, sequência de dias, meta diária, conquistas e ranking da turma. Estudar vira hábito.",
     icon: <TrophyIcon size={56} />,
     bg: "bg-sun-soft",
   },
   {
-    title: "Grátis e open source",
-    text: "Criar e publicar não custa nada. Deixe seu curso grátis ou venda pela Stripe, e o dinheiro vai direto para você.",
+    title: "Simulados e redação",
+    text: "Simulados no ritmo da prova, listas para imprimir e redação corrigida nas 5 competências.",
     icon: <BoltIcon size={48} />,
     bg: "bg-mint-soft",
   },
@@ -35,6 +35,7 @@ const FEATURES = [
 
 export default async function Home() {
   const user = isSupabaseConfigured() ? await getCurrentUser() : null;
+  const staff = user ? isStaff(await getProfile()) : false;
 
   return (
     <div className="min-h-dvh bg-surface">
@@ -66,21 +67,31 @@ export default async function Home() {
         <section className="mx-auto grid max-w-[1280px] items-center gap-12 px-4 pb-20 pt-10 sm:px-8 lg:grid-cols-2 lg:pt-16">
           <div className="flex flex-col gap-6">
             <span className="w-fit rounded-full bg-sun-soft px-4 py-1.5 font-display text-sm font-extrabold text-sun-ink">
-              Plataforma de cursos gamificada
+              Cursos para o ENEM
             </span>
             <h1 className="text-[48px] font-black leading-[1.02] tracking-[-0.035em] sm:text-[68px]">
-              Crie cursos que dá <span className="text-brand">vontade</span> de terminar.
+              Cursos para o ENEM que dá <span className="text-brand">vontade</span> de terminar.
             </h1>
             <p className="max-w-xl text-xl leading-relaxed text-muted">
-              Aulas curtas, questões com XP, sequência de estudos e ranking. Você ensina, o Curso On deixa viciante.
+              Aulas curtas, questões com XP, simulados, redação e ranking da turma. Assista às aulas de prévia de graça e compre o curso que fizer sentido para você.
             </p>
             <div className="flex flex-wrap gap-3">
-              <ButtonLink href={user ? "/studio/cursos/novo" : "/cadastro?next=/studio/cursos/novo"} size="lg">
-                Criar meu curso
+              <ButtonLink href="/cursos" size="lg">
+                Ver cursos
               </ButtonLink>
-              <ButtonLink href="/cursos" variant="secondary" size="lg">
-                Explorar cursos
-              </ButtonLink>
+              {staff ? (
+                <ButtonLink href="/studio" variant="secondary" size="lg">
+                  Abrir Estúdio
+                </ButtonLink>
+              ) : user ? (
+                <ButtonLink href="/app" variant="secondary" size="lg">
+                  Meus cursos
+                </ButtonLink>
+              ) : (
+                <ButtonLink href="/cadastro" variant="secondary" size="lg">
+                  Criar conta
+                </ButtonLink>
+              )}
             </div>
           </div>
 
@@ -117,7 +128,7 @@ export default async function Home() {
 
         <section className="bg-canvas py-20">
           <div className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 sm:px-8">
-            <h2 className="max-w-2xl text-[40px] font-black leading-tight tracking-[-0.03em]">Tudo para criar e organizar seu curso.</h2>
+            <h2 className="max-w-2xl text-[40px] font-black leading-tight tracking-[-0.03em]">Tudo o que você precisa para chegar pronto na prova.</h2>
             <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {FEATURES.map((f) => (
                 <li key={f.title} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-card">
@@ -134,10 +145,10 @@ export default async function Home() {
           <div className="flex flex-col items-start gap-6 rounded-hero bg-sun p-10 shadow-[0_8px_0_#F2A818] sm:p-14 lg:flex-row lg:items-center lg:justify-between text-on-sun">
             <div className="flex flex-col gap-3">
               <h2 className="text-[36px] font-black leading-tight tracking-[-0.03em]">Ligue o modo estudo.</h2>
-              <p className="max-w-lg text-lg text-on-sun/75">Crie sua conta grátis e publique seu primeiro curso hoje.</p>
+              <p className="max-w-lg text-lg text-on-sun/75">Veja os cursos, assista às aulas abertas e compre quando estiver pronto.</p>
             </div>
-            <ButtonLink href="/cadastro" size="lg">
-              Começar agora
+            <ButtonLink href="/cursos" size="lg">
+              Ver cursos
             </ButtonLink>
           </div>
         </section>
@@ -146,7 +157,13 @@ export default async function Home() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-subtle sm:px-8">
           <Logo size="sm" href={null} />
-          <p>© {new Date().getFullYear()} Curso On</p>
+          <p>
+            Feito com{" "}
+            <a href="https://github.com/caioribi7/curso-on" className="font-semibold underline-offset-2 hover:text-ink hover:underline">
+              Curso On
+            </a>
+            , open source.
+          </p>
         </div>
       </footer>
     </div>

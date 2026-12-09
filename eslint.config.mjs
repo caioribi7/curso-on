@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     // Agent worktrees and scratch files are not part of the app.
     ".claude/**",
     "cli/target/**",
+    // Local presentation media (not versioned, not app code).
+    "video/**",
   ]),
 ]);
 
